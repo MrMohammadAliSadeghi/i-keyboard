@@ -592,6 +592,15 @@
                             <Button android:id="@+id/btnLight273" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="iOS 27.3" android:textAllCaps="false" android:textSize="12.5sp" />
                         </LinearLayout>
 
+                        <View android:id="@+id/divAp4" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="14dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvEmojiStyleTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="سبک ایموجی‌ها" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <LinearLayout android:id="@+id/segEmojiStyleTrack" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp" android:orientation="horizontal" android:padding="3dp">
+                            <Button android:id="@+id/btnEmojiSystem" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="سیستم" android:textAllCaps="false" android:textSize="12.5sp" />
+                            <Button android:id="@+id/btnEmojiWin11" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="۳بعدی ویندوز ۱۱" android:textAllCaps="false" android:textSize="12.5sp" />
+                        </LinearLayout>
+                        <TextView android:id="@+id/tvEmojiStylePreview" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center" android:text="😂  🔥  ❤️  🥹  🎉  🚀  🇮🇷" android:textSize="22sp" />
+
                         <View android:id="@+id/divAp1" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="14dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
 
                         <TextView android:id="@+id/tvGlassStyleTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="سبک شیشه مایع" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
@@ -630,12 +639,86 @@
                             <Button android:id="@+id/btnLayerOver" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="روی کلیدها (فعلی)" android:textAllCaps="false" android:textSize="12.5sp" />
                             <Button android:id="@+id/btnLayerUnder" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="زیر حروف و کلیدها" android:textAllCaps="false" android:textSize="12.5sp" />
                         </LinearLayout>
-
-                        <View android:id="@+id/divAp4" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="14dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
-
-                        <TextView android:id="@+id/tvGlassLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="شدت شیشه‌ای و بلور: 78%" android:textColor="#9AA2B5" android:textSize="13sp" />
-                        <SeekBar android:id="@+id/seekGlass" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:max="100" android:maxHeight="28dp" android:minHeight="28dp" android:paddingEnd="10dp" android:paddingStart="10dp" android:progress="78" />
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvSecLiquidGlass"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginTop="16dp"
+                        android:layout_marginBottom="7dp"
+                        android:text="تنظیمات شیشه مایع (Liquid Glass)"
+                        android:textColor="#8E8E93"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout android:id="@+id/subCardLiquidGlass" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+                        <TextView android:id="@+id/tvGlassLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="شدت بلور شیشه: 78%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="−" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                            <SeekBar android:id="@+id/seekGlass" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="100" android:maxHeight="28dp" android:minHeight="28dp" android:paddingEnd="10dp" android:paddingStart="10dp" android:progress="78" />
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="+" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divLg1" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="10dp" android:layout_marginBottom="10dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvBgGlassLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="شدت شیشه پس‌زمینه: 52%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="−" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                            <SeekBar android:id="@+id/seekBgGlass" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="100" android:maxHeight="28dp" android:minHeight="28dp" android:paddingEnd="10dp" android:paddingStart="10dp" android:progress="52" />
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="+" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divLg2" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="10dp" android:layout_marginBottom="10dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvBgBrightLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="روشنایی پس‌زمینه: 50%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="−" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                            <SeekBar android:id="@+id/seekBgBright" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="100" android:maxHeight="28dp" android:minHeight="28dp" android:paddingEnd="10dp" android:paddingStart="10dp" android:progress="50" />
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="+" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divLg3" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="10dp" android:layout_marginBottom="10dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvKeyGlassLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="شدت شیشه کلیدها: 58%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="−" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                            <SeekBar android:id="@+id/seekKeyGlass" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="90" android:maxHeight="28dp" android:minHeight="28dp" android:paddingEnd="10dp" android:paddingStart="10dp" android:progress="48" />
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="+" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divLg4" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="10dp" android:layout_marginBottom="10dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvKeyBrightLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="روشنایی کلیدها: 55%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="−" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                            <SeekBar android:id="@+id/seekKeyBright" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="100" android:maxHeight="28dp" android:minHeight="28dp" android:paddingEnd="10dp" android:paddingStart="10dp" android:progress="55" />
+                            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center" android:text="+" android:textColor="#8E8E93" android:textSize="16sp" android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/btnResetGlass"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="14dp"
+                            android:stateListAnimator="@null"
+                            android:text="بازنشانی شیشه مایع به پیش‌فرض"
+                            android:textAllCaps="false"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvLiquidGlassCaption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:paddingLeft="14dp"
+                        android:paddingRight="14dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="شدت شیشه‌ای، بلور و روشنایی پس‌زمینه و کلیدها به صورت جداگانه در هر دو حالت تیره و روشن اعمال می‌شوند."
+                        android:textColor="#8E8E93"
+                        android:textSize="12.5sp" />
                 </LinearLayout>
 
                 <!-- ===== SUB-PAGE: LAYOUT & SIZING ===== -->

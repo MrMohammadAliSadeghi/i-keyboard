@@ -89,6 +89,13 @@ jobs:
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "Detected v$VERSION_CODE ($VERSION_NAME)"
 
+      - name: Download Windows 11 3D Fluent Emoji font (CBDT)
+        run: |
+          mkdir -p assets/fonts
+          curl -sfSL "https://raw.githubusercontent.com/Magisk-Modules-Alt-Repo/FluentEmojiMagisk/main/system/fonts/fluent.ttf" \
+            -o assets/fonts/win11_3d_emoji.ttf
+          ls -lh assets/fonts/win11_3d_emoji.ttf
+
       - name: Build & sign APK
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}

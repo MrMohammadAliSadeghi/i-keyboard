@@ -63,26 +63,28 @@ public class MainActivity extends Activity {
     // Sub-page cards & preview
     private LinearLayout[] subCards;
     private LinearLayout previewCardOuter, previewMiniKeyboard;
-    private LinearLayout segThemeTrack, segLightStyleTrack, segGlassTrack, segLayoutTrack, segFontTrack, segLightLayerTrack;
+    private LinearLayout segThemeTrack, segLightStyleTrack, segEmojiStyleTrack, segGlassTrack, segLayoutTrack, segFontTrack, segLightLayerTrack;
     private TextView tvMiniBadge, mk1, mk2, mk3, mk4, mk5, mk6, mk7, mk8, mk123, mkSpace, mkGo;
     private TextView tvSubSecSetup, tvSetupStatusDetail, tvPreviewHeader, tvThemeStyleHeader;
-    private TextView tvThemeModeTitle, tvLightStyleTitle, tvGlassStyleTitle, tvColorPaletteTitle, tvTouchFxTitle, tvLightLayerTitle, tvGlassLabel;
+    private TextView tvThemeModeTitle, tvLightStyleTitle, tvEmojiStyleTitle, tvEmojiStylePreview, tvGlassStyleTitle, tvColorPaletteTitle, tvTouchFxTitle, tvLightLayerTitle;
+    private TextView tvSecLiquidGlass, tvGlassLabel, tvBgGlassLabel, tvBgBrightLabel, tvKeyGlassLabel, tvKeyBrightLabel, tvLiquidGlassCaption;
     private TextView tvLayoutStyleTitle, tvSecSizing, tvKeyHeightLabel, tvKeyboardWidthLabel, tvKeyWidthLabel, tvSizeLabel, tvLayoutCaption, tvTypingCaption;
     private TextView tvFontTitle, tvFontSizeLabel, tvHapticStrengthLabel, tvVoiceDesc, tvBackupTitle;
     private TextView tvSwNumberRow, tvSwTopBar, tvSwBottomBorders, tvSwAutocorrect, tvSwSuggestions, tvSwSwipe, tvSwPopup, tvSwSound, tvSwHaptic;
 
-    private Button btnEnable, btnSelect, btnMicPermission, btnBackupSettings, btnRestoreSettings, btnResetSize;
-    private Button btnThemeAuto, btnThemeDark, btnThemeLight, btnLight272, btnLight273;
+    private Button btnEnable, btnSelect, btnMicPermission, btnBackupSettings, btnRestoreSettings, btnResetSize, btnResetGlass;
+    private Button btnThemeAuto, btnThemeDark, btnThemeLight, btnLight272, btnLight273, btnEmojiSystem, btnEmojiWin11;
     private Button btnGlassFrosted, btnGlassCrystal, btnGlassNeon, btnGlassSmoked;
     private Button btnLayoutIos, btnLayoutGboard, btnLayoutSamsung, btnLayoutSony;
     private Button btnFontSystem, btnFontIos;
     private Button btnFxNone, btnFxRipple, btnFxGlow, btnFxSparks, btnFxStarburst, btnFxRainbow, btnFxIce, btnFxShatter;
     private Button btnLayerOver, btnLayerUnder;
 
-    private SeekBar seekGlass, seekKeyHeight, seekKeyboardWidth, seekKeyWidth, seekSize, seekFontSize, seekHapticStrength;
+    private SeekBar seekGlass, seekBgGlass, seekBgBright, seekKeyGlass, seekKeyBright, seekKeyHeight, seekKeyboardWidth, seekKeyWidth, seekSize, seekFontSize, seekHapticStrength;
     private Switch switchNumberRow, switchTopBar, switchBottomBorders, switchAutocorrect, switchSuggestions, switchSwipe, switchPopup, switchSound, switchHaptic;
     private LinearLayout colorSwatchesRow;
     private View[] dividers;
+    private volatile android.graphics.Typeface win11EmojiTf;
 
     private final String[] colorKeys = {"default", "ocean", "purple", "rose", "emerald", "amber", "aurora", "sunset", "mint", "obsidian"};
     private final String[] colorHex = {"#0A84FF", "#00B4D8", "#BF5AF2", "#FF375F", "#30D158", "#FF9F0A", "#5E5CE6", "#FF6B4A", "#2EE6C5", "#3A3A44"};
@@ -99,6 +101,20 @@ public class MainActivity extends Activity {
         applyUiLanguage();
         updateThemeAndColorUI(prefs.isEffectiveDark(this));
         updateKeyboardStatus();
+
+        new Thread(() -> {
+            try {
+                final android.graphics.Typeface tf = android.graphics.Typeface.createFromAsset(getAssets(), "fonts/win11_3d_emoji.ttf");
+                win11EmojiTf = tf;
+                runOnUiThread(this::updateEmojiPreviewTypeface);
+            } catch (Throwable ignored) {}
+        }).start();
+    }
+
+    private void updateEmojiPreviewTypeface() {
+        if (tvEmojiStylePreview == null) return;
+        boolean useWin11 = "win11_3d".equals(prefs.getEmojiStyle()) && win11EmojiTf != null;
+        tvEmojiStylePreview.setTypeface(useWin11 ? win11EmojiTf : android.graphics.Typeface.DEFAULT);
     }
 
     private void bindViews() {
@@ -181,8 +197,9 @@ public class MainActivity extends Activity {
 
         subCards = new LinearLayout[]{
                 findViewById(R.id.subCardSetup), findViewById(R.id.previewCardOuter), findViewById(R.id.subCardAppearance),
-                findViewById(R.id.subCardLayout), findViewById(R.id.subCardSizing), findViewById(R.id.subCardTyping),
-                findViewById(R.id.subCardFeedback), findViewById(R.id.subCardVoice), findViewById(R.id.subCardBackup)
+                findViewById(R.id.subCardLiquidGlass), findViewById(R.id.subCardLayout), findViewById(R.id.subCardSizing),
+                findViewById(R.id.subCardTyping), findViewById(R.id.subCardFeedback), findViewById(R.id.subCardVoice),
+                findViewById(R.id.subCardBackup)
         };
         previewCardOuter = findViewById(R.id.previewCardOuter);
         previewMiniKeyboard = findViewById(R.id.previewMiniKeyboard);
@@ -193,6 +210,7 @@ public class MainActivity extends Activity {
 
         segThemeTrack = findViewById(R.id.segThemeTrack);
         segLightStyleTrack = findViewById(R.id.segLightStyleTrack);
+        segEmojiStyleTrack = findViewById(R.id.segEmojiStyleTrack);
         segGlassTrack = findViewById(R.id.segGlassTrack);
         segLayoutTrack = findViewById(R.id.segLayoutTrack);
         segFontTrack = findViewById(R.id.segFontTrack);
@@ -204,11 +222,19 @@ public class MainActivity extends Activity {
         tvThemeStyleHeader = findViewById(R.id.tvThemeStyleHeader);
         tvThemeModeTitle = findViewById(R.id.tvThemeModeTitle);
         tvLightStyleTitle = findViewById(R.id.tvLightStyleTitle);
+        tvEmojiStyleTitle = findViewById(R.id.tvEmojiStyleTitle);
+        tvEmojiStylePreview = findViewById(R.id.tvEmojiStylePreview);
         tvGlassStyleTitle = findViewById(R.id.tvGlassStyleTitle);
         tvColorPaletteTitle = findViewById(R.id.tvColorPaletteTitle);
         tvTouchFxTitle = findViewById(R.id.tvTouchFxTitle);
         tvLightLayerTitle = findViewById(R.id.tvLightLayerTitle);
+        tvSecLiquidGlass = findViewById(R.id.tvSecLiquidGlass);
         tvGlassLabel = findViewById(R.id.tvGlassLabel);
+        tvBgGlassLabel = findViewById(R.id.tvBgGlassLabel);
+        tvBgBrightLabel = findViewById(R.id.tvBgBrightLabel);
+        tvKeyGlassLabel = findViewById(R.id.tvKeyGlassLabel);
+        tvKeyBrightLabel = findViewById(R.id.tvKeyBrightLabel);
+        tvLiquidGlassCaption = findViewById(R.id.tvLiquidGlassCaption);
         tvLayoutStyleTitle = findViewById(R.id.tvLayoutStyleTitle);
         tvSecSizing = findViewById(R.id.tvSecSizing);
         tvKeyHeightLabel = findViewById(R.id.tvKeyHeightLabel);
@@ -239,11 +265,14 @@ public class MainActivity extends Activity {
         btnBackupSettings = findViewById(R.id.btnBackupSettings);
         btnRestoreSettings = findViewById(R.id.btnRestoreSettings);
         btnResetSize = findViewById(R.id.btnResetSize);
+        btnResetGlass = findViewById(R.id.btnResetGlass);
         btnThemeAuto = findViewById(R.id.btnThemeAuto);
         btnThemeDark = findViewById(R.id.btnThemeDark);
         btnThemeLight = findViewById(R.id.btnThemeLight);
         btnLight272 = findViewById(R.id.btnLight272);
         btnLight273 = findViewById(R.id.btnLight273);
+        btnEmojiSystem = findViewById(R.id.btnEmojiSystem);
+        btnEmojiWin11 = findViewById(R.id.btnEmojiWin11);
         btnGlassFrosted = findViewById(R.id.btnGlassFrosted);
         btnGlassCrystal = findViewById(R.id.btnGlassCrystal);
         btnGlassNeon = findViewById(R.id.btnGlassNeon);
@@ -266,6 +295,10 @@ public class MainActivity extends Activity {
         btnLayerUnder = findViewById(R.id.btnLayerUnder);
 
         seekGlass = findViewById(R.id.seekGlass);
+        seekBgGlass = findViewById(R.id.seekBgGlass);
+        seekBgBright = findViewById(R.id.seekBgBright);
+        seekKeyGlass = findViewById(R.id.seekKeyGlass);
+        seekKeyBright = findViewById(R.id.seekKeyBright);
         seekKeyHeight = findViewById(R.id.seekKeyHeight);
         seekKeyboardWidth = findViewById(R.id.seekKeyboardWidth);
         seekKeyWidth = findViewById(R.id.seekKeyWidth);
@@ -288,6 +321,7 @@ public class MainActivity extends Activity {
         dividers = new View[]{
                 findViewById(R.id.hDiv1), findViewById(R.id.hDiv2), findViewById(R.id.hDiv3), findViewById(R.id.hDiv4),
                 findViewById(R.id.divAp1), findViewById(R.id.divAp2), findViewById(R.id.divAp3), findViewById(R.id.divAp4),
+                findViewById(R.id.divLg1), findViewById(R.id.divLg2), findViewById(R.id.divLg3), findViewById(R.id.divLg4),
                 findViewById(R.id.divL1), findViewById(R.id.divL2), findViewById(R.id.divL3),
                 findViewById(R.id.divSz1), findViewById(R.id.divSz2), findViewById(R.id.divSz3),
                 findViewById(R.id.divT1), findViewById(R.id.divT2), findViewById(R.id.divT3),
@@ -536,6 +570,20 @@ public class MainActivity extends Activity {
             }
             updateThemeAndColorUI(prefs.isEffectiveDark(this));
         });
+        if (btnEmojiSystem != null) {
+            btnEmojiSystem.setOnClickListener(v -> {
+                prefs.setEmojiStyle("system");
+                updateThemeAndColorUI(prefs.isEffectiveDark(this));
+                updateEmojiPreviewTypeface();
+            });
+        }
+        if (btnEmojiWin11 != null) {
+            btnEmojiWin11.setOnClickListener(v -> {
+                prefs.setEmojiStyle("win11_3d");
+                updateThemeAndColorUI(prefs.isEffectiveDark(this));
+                updateEmojiPreviewTypeface();
+            });
+        }
 
         btnGlassFrosted.setOnClickListener(v -> { prefs.setGlassStyle("frosted"); updateThemeAndColorUI(prefs.isEffectiveDark(this)); });
         btnGlassCrystal.setOnClickListener(v -> { prefs.setGlassStyle("crystal"); updateThemeAndColorUI(prefs.isEffectiveDark(this)); });
@@ -596,6 +644,10 @@ public class MainActivity extends Activity {
 
         // Sliders
         seekGlass.setProgress(prefs.getGlassIntensity());
+        if (seekBgGlass != null) seekBgGlass.setProgress(prefs.getBgGlassOpacity());
+        if (seekBgBright != null) seekBgBright.setProgress(prefs.getBgBrightness());
+        if (seekKeyGlass != null) seekKeyGlass.setProgress(Math.max(0, Math.min(90, prefs.getKeyGlassOpacity() - 10)));
+        if (seekKeyBright != null) seekKeyBright.setProgress(prefs.getKeyBrightness());
         seekSize.setMax(55);
         seekSize.setProgress(Math.max(0, Math.min(55, prefs.getKeyboardSize() - 75)));
         seekKeyHeight.setMax(60);
@@ -612,6 +664,52 @@ public class MainActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {}
         });
+        if (seekBgGlass != null) {
+            seekBgGlass.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar s, int p, boolean u) { prefs.setBgGlassOpacity(p); updateSliderLabels(); updateMiniPreview(); }
+                @Override public void onStartTrackingTouch(SeekBar s) {}
+                @Override public void onStopTrackingTouch(SeekBar s) {}
+            });
+        }
+        if (seekBgBright != null) {
+            seekBgBright.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar s, int p, boolean u) { prefs.setBgBrightness(p); updateSliderLabels(); updateMiniPreview(); }
+                @Override public void onStartTrackingTouch(SeekBar s) {}
+                @Override public void onStopTrackingTouch(SeekBar s) {}
+            });
+        }
+        if (seekKeyGlass != null) {
+            seekKeyGlass.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar s, int p, boolean u) { prefs.setKeyGlassOpacity(10 + p); updateSliderLabels(); updateMiniPreview(); }
+                @Override public void onStartTrackingTouch(SeekBar s) {}
+                @Override public void onStopTrackingTouch(SeekBar s) {}
+            });
+        }
+        if (seekKeyBright != null) {
+            seekKeyBright.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar s, int p, boolean u) { prefs.setKeyBrightness(p); updateSliderLabels(); updateMiniPreview(); }
+                @Override public void onStartTrackingTouch(SeekBar s) {}
+                @Override public void onStopTrackingTouch(SeekBar s) {}
+            });
+        }
+        if (btnResetGlass != null) {
+            btnResetGlass.setOnClickListener(v -> {
+                prefs.setGlassIntensity(78);
+                prefs.setBgGlassOpacity(52);
+                prefs.setBgBrightness(50);
+                prefs.setKeyGlassOpacity(58);
+                prefs.setKeyBrightness(55);
+                seekGlass.setProgress(78);
+                if (seekBgGlass != null) seekBgGlass.setProgress(52);
+                if (seekBgBright != null) seekBgBright.setProgress(50);
+                if (seekKeyGlass != null) seekKeyGlass.setProgress(48);
+                if (seekKeyBright != null) seekKeyBright.setProgress(55);
+                updateSliderLabels();
+                updateMiniPreview();
+                boolean en = "en".equals(prefs.getUiLanguage());
+                Toast.makeText(this, en ? "Liquid Glass reset to defaults ✓" : "تنظیمات شیشه مایع بازنشانی شد ✓", Toast.LENGTH_SHORT).show();
+            });
+        }
         seekKeyHeight.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean u) { prefs.setKeyHeight(75 + p); updateSliderLabels(); }
             @Override public void onStartTrackingTouch(SeekBar s) {}
@@ -714,6 +812,16 @@ public class MainActivity extends Activity {
         btnThemeDark.setText(en ? "Dark" : "تیره");
         btnThemeLight.setText(en ? "Light" : "روشن");
         if (tvLightStyleTitle != null) tvLightStyleTitle.setText(en ? "Light Mode Style (iOS 27)" : "سبک حالت روشن (iOS 27)");
+        if (tvEmojiStyleTitle != null) tvEmojiStyleTitle.setText(en ? "Emoji Style" : "سبک ایموجی‌ها");
+        if (btnEmojiSystem != null) btnEmojiSystem.setText(en ? "System" : "سیستم");
+        if (btnEmojiWin11 != null) btnEmojiWin11.setText(en ? "Windows 11 3D" : "۳بعدی ویندوز ۱۱");
+        if (tvSecLiquidGlass != null) tvSecLiquidGlass.setText(en ? "LIQUID GLASS & BRIGHTNESS" : "تنظیمات شیشه مایع (Liquid Glass)");
+        if (btnResetGlass != null) btnResetGlass.setText(en ? "Reset Liquid Glass Defaults" : "بازنشانی شیشه مایع به پیش‌فرض");
+        if (tvLiquidGlassCaption != null) {
+            tvLiquidGlassCaption.setText(en
+                    ? "Glass opacity, blur, and brightness can be customized independently for keys and background in both Dark and Light modes."
+                    : "شدت شیشه‌ای، بلور و روشنایی پس‌زمینه و کلیدها به صورت جداگانه در هر دو حالت تیره و روشن اعمال می‌شوند.");
+        }
 
         tvGlassStyleTitle.setText(en ? "Liquid Glass Style" : "سبک شیشه مایع");
         btnGlassFrosted.setText(en ? "Liquid" : "شیشه مایع");
@@ -793,7 +901,11 @@ public class MainActivity extends Activity {
 
     private void updateSliderLabels() {
         boolean en = "en".equals(prefs.getUiLanguage());
-        tvGlassLabel.setText((en ? "Glass & blur intensity: " : "شدت شیشه‌ای و بلور: ") + prefs.getGlassIntensity() + "%");
+        tvGlassLabel.setText((en ? "Glass blur radius: " : "شدت بلور شیشه: ") + prefs.getGlassIntensity() + "%");
+        if (tvBgGlassLabel != null) tvBgGlassLabel.setText((en ? "Background glass intensity: " : "شدت شیشه پس‌زمینه: ") + prefs.getBgGlassOpacity() + "%");
+        if (tvBgBrightLabel != null) tvBgBrightLabel.setText((en ? "Background brightness: " : "روشنایی پس‌زمینه: ") + prefs.getBgBrightness() + "%");
+        if (tvKeyGlassLabel != null) tvKeyGlassLabel.setText((en ? "Key glass intensity: " : "شدت شیشه کلیدها: ") + prefs.getKeyGlassOpacity() + "%");
+        if (tvKeyBrightLabel != null) tvKeyBrightLabel.setText((en ? "Key brightness: " : "روشنایی کلیدها: ") + prefs.getKeyBrightness() + "%");
         tvSizeLabel.setText((en ? "Overall keyboard size: " : "اندازه کلی کیبورد: ") + prefs.getKeyboardSize() + "%");
         tvKeyHeightLabel.setText((en ? "Keyboard height: " : "طول (ارتفاع) کیبورد: ") + prefs.getKeyHeight() + "%");
         tvKeyboardWidthLabel.setText((en ? "Keyboard width: " : "عرض کیبورد: ") + prefs.getKeyboardWidth() + "%");
@@ -896,62 +1008,103 @@ public class MainActivity extends Activity {
         return d;
     }
 
+    private int blendColorChannel(int c1, int c2, float t) {
+        return Math.max(0, Math.min(255, Math.round(c1 + (c2 - c1) * t)));
+    }
+
+    private int adjustPreviewColor(int base, int brightPct, boolean dark, boolean isKey) {
+        int r = Color.red(base), g = Color.green(base), b = Color.blue(base);
+        if (brightPct < 50) {
+            float t = (50 - brightPct) / 50f;
+            int tr = dark ? 4 : (isKey ? 176 : 162);
+            int tg = dark ? 5 : (isKey ? 182 : 168);
+            int tb = dark ? 8 : (isKey ? 194 : 182);
+            return Color.rgb(blendColorChannel(r, tr, t), blendColorChannel(g, tg, t), blendColorChannel(b, tb, t));
+        } else if (brightPct > 50) {
+            float t = (brightPct - 50) / 50f;
+            int tr = dark ? (isKey ? 184 : 108) : 255;
+            int tg = dark ? (isKey ? 190 : 114) : 255;
+            int tb = dark ? (isKey ? 204 : 128) : 255;
+            return Color.rgb(blendColorChannel(r, tr, t), blendColorChannel(g, tg, t), blendColorChannel(b, tb, t));
+        }
+        return Color.rgb(r, g, b);
+    }
+
     private void updateMiniPreview() {
         boolean dark = prefs.isEffectiveDark(this);
         boolean is272 = "ios27_2".equals(prefs.getLightStyle());
         int acc = getAccentInt();
         String gs = prefs.getGlassStyle();
+        int bgGlass = prefs.getBgGlassOpacity();
+        int bgBright = prefs.getBgBrightness();
+        int keyGlass = prefs.getKeyGlassOpacity();
+        int keyBright = prefs.getKeyBrightness();
 
-        GradientDrawable tray = new GradientDrawable(
+        // Colorful blurred app-icon style backdrop behind the glass tray so user sees live Liquid Glass translucency!
+        GradientDrawable ambientBackdrop = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                dark ? new int[]{Color.parseColor("#1B1C22"), Color.parseColor("#121318")}
-                     : (is272 ? new int[]{Color.parseColor("#EAECEF"), Color.parseColor("#E4E7EC")}
-                              : new int[]{Color.parseColor("#E1E4EA"), Color.parseColor("#DADEE6")}));
+                dark ? new int[]{Color.parseColor("#2A1B4E"), Color.parseColor("#114B3F"), Color.parseColor("#4E1E2B"), Color.parseColor("#182E5C")}
+                     : new int[]{Color.parseColor("#B6D4FF"), Color.parseColor("#E8C4FF"), Color.parseColor("#FFD9B8"), Color.parseColor("#B8F2E6")});
+        ambientBackdrop.setCornerRadius(dp(24));
+        ambientBackdrop.setStroke(dp(0.8f), dark ? Color.parseColor("#28FFFFFF") : Color.parseColor("#24000000"));
+        previewCardOuter.setBackground(ambientBackdrop);
+
+        int trayBase = dark ? Color.parseColor("#14151A") : (is272 ? Color.parseColor("#E8EAEE") : Color.parseColor("#DFE3EA"));
+        int trayAdj = adjustPreviewColor(trayBase, bgBright, dark, false);
+        int trayAlpha = Math.max(38, Math.min(245, Math.round(38 + bgGlass * 2.05f)));
+        GradientDrawable tray = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{
+                        Color.argb(trayAlpha, Color.red(trayAdj), Color.green(trayAdj), Color.blue(trayAdj)),
+                        Color.argb(Math.min(250, trayAlpha + 16), Math.max(0, Color.red(trayAdj) - 8), Math.max(0, Color.green(trayAdj) - 8), Math.max(0, Color.blue(trayAdj) - 8))
+                });
         tray.setCornerRadius(dp(20));
-        tray.setStroke(dp(0.9f), "neon".equals(gs) ? acc : (dark ? Color.parseColor("#2EFFFFFF") : (is272 ? Color.parseColor("#D4D7DF") : Color.parseColor("#C2C6D0"))));
+        tray.setStroke(dp(1.0f), "neon".equals(gs) ? acc : (dark ? Color.parseColor("#44FFFFFF") : Color.parseColor("#CCFFFFFF")));
         previewMiniKeyboard.setBackground(tray);
 
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(dark ? Color.parseColor("#44FFFFFF") : Color.parseColor("#C8FFFFFF"));
+        badgeBg.setColor(dark ? Color.parseColor("#44000000") : Color.parseColor("#99FFFFFF"));
         badgeBg.setCornerRadius(dp(11));
         tvMiniBadge.setBackground(badgeBg);
         tvMiniBadge.setTextColor(dark ? Color.WHITE : Color.parseColor("#1C1C1E"));
-        tvMiniBadge.setText(dark ? "i keyboard • iOS 27 Dark" : (is272 ? "i keyboard • iOS 27.2 Light" : "i keyboard • iOS 27.3 Light"));
+        tvMiniBadge.setText(dark ? "i keyboard • Liquid Glass Dark" : (is272 ? "i keyboard • iOS 27.2 Light" : "i keyboard • iOS 27.3 Light"));
+
+        int keyBase = dark ? Color.parseColor("#54565E") : Color.parseColor("#FFFFFF");
+        int keyAdj = adjustPreviewColor(keyBase, keyBright, dark, true);
+        int keyAlpha = Math.max(32, Math.min(245, Math.round(30 + keyGlass * 2.15f)));
+        int keyTop = Color.argb(Math.min(255, keyAlpha + 16), Math.min(255, Color.red(keyAdj) + 18), Math.min(255, Color.green(keyAdj) + 18), Math.min(255, Color.blue(keyAdj) + 20));
+        int keyBot = Color.argb(keyAlpha, Math.max(0, Color.red(keyAdj) - 10), Math.max(0, Color.green(keyAdj) - 10), Math.max(0, Color.blue(keyAdj) - 8));
+        int keyStroke = "neon".equals(gs) ? acc : (dark ? Color.argb(Math.min(180, 48 + keyGlass), 255, 255, 255) : Color.argb(is272 ? 32 : 52, 0, 0, 0));
+        float lum = (0.299f * Color.red(keyAdj) + 0.587f * Color.green(keyAdj) + 0.114f * Color.blue(keyAdj));
+        int keyTextC = (!dark || (lum > 185f && keyAlpha > 160)) ? Color.parseColor("#1C1C1E") : Color.WHITE;
+        float keyRad = dp(dark ? 11 : (is272 ? 12 : 10));
 
         TextView[] mks = {mk1, mk2, mk3, mk4, mk5, mk6, mk7, mk8};
-        int keyFill = dark ? ("crystal".equals(gs) ? Color.parseColor("#32FFFFFF") : Color.parseColor("#5652565E"))
-                           : Color.parseColor("#FFFFFFFF");
-        int keyStroke = "neon".equals(gs) ? acc : (dark ? Color.parseColor("#34FFFFFF") : (is272 ? Color.parseColor("#12000000") : Color.parseColor("#24000000")));
-        float keyRad = dp(dark ? 10 : (is272 ? 11 : 9.5f));
         for (TextView k : mks) {
-            GradientDrawable kd = new GradientDrawable();
-            kd.setColor(keyFill);
-            kd.setStroke(dp(0.8f), keyStroke);
+            GradientDrawable kd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{keyTop, keyBot});
+            kd.setStroke(dp(0.9f), keyStroke);
             kd.setCornerRadius(keyRad);
             k.setBackground(kd);
-            k.setTextColor(dark ? Color.WHITE : Color.parseColor("#1C1C1E"));
+            k.setTextColor(keyTextC);
         }
 
         int r = Color.red(acc), g = Color.green(acc), b = Color.blue(acc);
-        int bottomFill = dark
-                ? Color.argb(220, Math.min(255, 42 + r / 6), Math.min(255, 44 + g / 6), Math.min(255, 52 + b / 5))
-                : (is272 ? Color.parseColor("#F8F9FC") : Color.parseColor("#F2F4F8"));
-        int bottomStroke = dark ? Color.parseColor("#30FFFFFF") : Color.argb(60, r, g, b);
         for (TextView bk : new TextView[]{mk123, mkSpace}) {
-            GradientDrawable bkd = new GradientDrawable();
-            bkd.setColor(bk == mkSpace ? (dark ? Color.parseColor("#605C626C") : Color.WHITE) : bottomFill);
-            bkd.setStroke(dp(0.85f), bottomStroke);
+            GradientDrawable bkd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    bk == mkSpace ? new int[]{keyTop, keyBot}
+                                  : new int[]{Color.argb(Math.min(245, keyAlpha), Math.max(0, Color.red(keyAdj) - 16), Math.max(0, Color.green(keyAdj) - 16), Math.max(0, Color.blue(keyAdj) - 12)), keyBot});
+            bkd.setStroke(dp(0.95f), dark ? Color.parseColor("#48FFFFFF") : Color.argb(65, r, g, b));
             bkd.setCornerRadius(keyRad);
             bk.setBackground(bkd);
-            bk.setTextColor(dark ? Color.WHITE : Color.parseColor("#1C1C1E"));
+            bk.setTextColor(keyTextC);
         }
         if (dark) {
-            mkGo.setBackground(makeAccentPill(acc, 10f));
+            mkGo.setBackground(makeAccentPill(acc, 11f));
             mkGo.setTextColor(Color.WHITE);
         } else {
             GradientDrawable goLight = new GradientDrawable();
-            goLight.setColor(is272 ? Color.WHITE : Color.parseColor("#EEF4FF"));
-            goLight.setStroke(dp(0.85f), is272 ? Color.parseColor("#14000000") : Color.argb(80, r, g, b));
+            goLight.setColor(is272 ? Color.argb(keyAlpha, 255, 255, 255) : Color.argb(Math.min(255, keyAlpha + 20), 238, 244, 255));
+            goLight.setStroke(dp(0.85f), is272 ? Color.parseColor("#18000000") : Color.argb(80, r, g, b));
             goLight.setCornerRadius(keyRad);
             mkGo.setBackground(goLight);
             mkGo.setTextColor(is272 ? Color.parseColor("#1C1C1E") : acc);
@@ -1051,13 +1204,14 @@ public class MainActivity extends Activity {
         for (ImageView ch : rowChevrons) ch.setColorFilter(textSec);
 
         TextView[] navTitles = {tvNavSetup, tvNavLayout, tvNavTyping, tvNavAppearance, tvNavFeedback, tvNavVoice, tvNavBackup,
-                tvThemeModeTitle, tvLightStyleTitle, tvGlassStyleTitle, tvColorPaletteTitle, tvTouchFxTitle, tvLightLayerTitle, tvLayoutStyleTitle, tvFontTitle,
+                tvThemeModeTitle, tvLightStyleTitle, tvEmojiStyleTitle, tvGlassStyleTitle, tvColorPaletteTitle, tvTouchFxTitle, tvLightLayerTitle, tvLayoutStyleTitle, tvFontTitle,
                 tvSwNumberRow, tvSwTopBar, tvSwBottomBorders, tvSwAutocorrect, tvSwSuggestions, tvSwSwipe, tvSwPopup, tvSwSound, tvSwHaptic};
         for (TextView tv : navTitles) if (tv != null) tv.setTextColor(textPrim);
 
         TextView[] secLabels = {tvGrpKeyboard, tvGrpLook, tvGrpTools, tvValSetup, tvValLayout, tvValTyping, tvValAppearance,
-                tvValFeedback, tvValVoice, tvValBackup, tvSubSecSetup, tvSetupStatusDetail, tvPreviewHeader, tvThemeStyleHeader, tvSecSizing,
-                tvGlassLabel, tvKeyHeightLabel, tvKeyboardWidthLabel, tvKeyWidthLabel, tvSizeLabel, tvLayoutCaption, tvTypingCaption,
+                tvValFeedback, tvValVoice, tvValBackup, tvSubSecSetup, tvSetupStatusDetail, tvPreviewHeader, tvThemeStyleHeader, tvSecLiquidGlass, tvSecSizing,
+                tvGlassLabel, tvBgGlassLabel, tvBgBrightLabel, tvKeyGlassLabel, tvKeyBrightLabel, tvLiquidGlassCaption,
+                tvKeyHeightLabel, tvKeyboardWidthLabel, tvKeyWidthLabel, tvSizeLabel, tvLayoutCaption, tvTypingCaption,
                 tvFontSizeLabel, tvHapticStrengthLabel, tvVoiceDesc, tvBackupTitle};
         for (TextView tv : secLabels) if (tv != null) tv.setTextColor(textSec);
 
@@ -1067,6 +1221,7 @@ public class MainActivity extends Activity {
         // Segmented controls (exact 2325.jpg style!)
         segThemeTrack.setBackground(makeSegmentTrack(dark));
         if (segLightStyleTrack != null) segLightStyleTrack.setBackground(makeSegmentTrack(dark));
+        if (segEmojiStyleTrack != null) segEmojiStyleTrack.setBackground(makeSegmentTrack(dark));
         segGlassTrack.setBackground(makeSegmentTrack(dark));
         segLayoutTrack.setBackground(makeSegmentTrack(dark));
         segFontTrack.setBackground(makeSegmentTrack(dark));
@@ -1080,6 +1235,11 @@ public class MainActivity extends Activity {
         String lightSt = prefs.getLightStyle();
         if (btnLight272 != null) styleSegment(btnLight272, "ios27_2".equals(lightSt), dark, textPrim, textSec);
         if (btnLight273 != null) styleSegment(btnLight273, !"ios27_2".equals(lightSt), dark, textPrim, textSec);
+
+        String emojiSt = prefs.getEmojiStyle();
+        if (btnEmojiSystem != null) styleSegment(btnEmojiSystem, "system".equals(emojiSt), dark, textPrim, textSec);
+        if (btnEmojiWin11 != null) styleSegment(btnEmojiWin11, !"system".equals(emojiSt), dark, textPrim, textSec);
+        updateEmojiPreviewTypeface();
 
         String gs = prefs.getGlassStyle();
         styleSegment(btnGlassFrosted, "frosted".equals(gs), dark, textPrim, textSec);
@@ -1113,6 +1273,10 @@ public class MainActivity extends Activity {
         if (btnResetSize != null) {
             btnResetSize.setBackground(makeGlassPill(dark, 14f));
             btnResetSize.setTextColor(accent);
+        }
+        if (btnResetGlass != null) {
+            btnResetGlass.setBackground(makeGlassPill(dark, 14f));
+            btnResetGlass.setTextColor(accent);
         }
         etPinTest.setBackground(makeGlassPill(dark, 14f));
         etPinTest.setTextColor(textPrim);
@@ -1163,7 +1327,7 @@ public class MainActivity extends Activity {
                 sw.setShowText(false);
             }
         }
-        SeekBar[] allSeeks = {seekGlass, seekKeyHeight, seekKeyboardWidth, seekKeyWidth, seekSize, seekFontSize, seekHapticStrength};
+        SeekBar[] allSeeks = {seekGlass, seekBgGlass, seekBgBright, seekKeyGlass, seekKeyBright, seekKeyHeight, seekKeyboardWidth, seekKeyWidth, seekSize, seekFontSize, seekHapticStrength};
         for (SeekBar sb : allSeeks) {
             if (sb != null) {
                 sb.setProgressDrawable(getDrawable(dark ? R.drawable.ios27_slider_track_dark : R.drawable.ios27_slider_track_light));

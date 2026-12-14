@@ -47,9 +47,36 @@ public class KeyboardPrefs {
 
     public int getGlassIntensity() { return prefs.getInt("glass_intensity", 78); }
     public void setGlassIntensity(int v) {
-        int clamped = Math.max(30, Math.min(100, v));
+        int clamped = Math.max(0, Math.min(100, v));
         prefs.edit().putInt("glass_intensity", clamped).apply();
     }
+
+    public int getBgGlassOpacity() { return prefs.getInt("bg_glass_opacity", 52); }
+    public void setBgGlassOpacity(int v) {
+        int clamped = Math.max(0, Math.min(100, v));
+        prefs.edit().putInt("bg_glass_opacity", clamped).apply();
+    }
+
+    public int getKeyGlassOpacity() { return prefs.getInt("key_glass_opacity", 58); }
+    public void setKeyGlassOpacity(int v) {
+        int clamped = Math.max(10, Math.min(100, v));
+        prefs.edit().putInt("key_glass_opacity", clamped).apply();
+    }
+
+    public int getBgBrightness() { return prefs.getInt("bg_brightness", 50); }
+    public void setBgBrightness(int v) {
+        int clamped = Math.max(0, Math.min(100, v));
+        prefs.edit().putInt("bg_brightness", clamped).apply();
+    }
+
+    public int getKeyBrightness() { return prefs.getInt("key_brightness", 55); }
+    public void setKeyBrightness(int v) {
+        int clamped = Math.max(0, Math.min(100, v));
+        prefs.edit().putInt("key_brightness", clamped).apply();
+    }
+
+    public String getEmojiStyle() { return prefs.getString("emoji_style", "win11_3d"); }
+    public void setEmojiStyle(String v) { prefs.edit().putString("emoji_style", v).apply(); }
 
     public int getKeyboardSize() { return prefs.getInt("keyboard_size", 100); }
     public void setKeyboardSize(int v) {

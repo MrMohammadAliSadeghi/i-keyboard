@@ -320,7 +320,7 @@
             android:id="@+id/btnMode"
             android:layout_width="0dp"
             android:layout_height="44dp"
-            android:layout_weight="1.0"
+            android:layout_weight="1.55"
             android:background="@drawable/bg_floating_key_dark"
             android:minWidth="0dp"
             android:padding="0dp"
@@ -328,30 +328,6 @@
             android:text="۱۲۳"
             android:textAllCaps="false"
             android:textSize="14.5sp" />
-
-        <ImageButton
-            android:id="@+id/btnEmoji"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="0.88"
-            android:background="@drawable/bg_floating_key_dark"
-            android:contentDescription="ایموجی"
-            android:padding="9dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_emoji"
-            android:stateListAnimator="@null" />
-
-        <ImageButton
-            android:id="@+id/btnLang"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="0.95"
-            android:background="@drawable/bg_floating_key_dark"
-            android:contentDescription="تغییر زبان"
-            android:padding="7dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_globe"
-            android:stateListAnimator="@null" />
 
         <Button
             android:id="@+id/btnComma"
@@ -388,9 +364,9 @@
             android:id="@+id/btnSpace"
             android:layout_width="0dp"
             android:layout_height="44dp"
-            android:layout_marginLeft="2dp"
-            android:layout_marginRight="2dp"
-            android:layout_weight="2.55"
+            android:layout_marginLeft="3dp"
+            android:layout_marginRight="3dp"
+            android:layout_weight="3.95"
             android:background="@drawable/bg_space_pill_dark"
             android:minWidth="0dp"
             android:padding="0dp"
@@ -404,7 +380,7 @@
             android:layout_width="0dp"
             android:layout_height="44dp"
             android:layout_marginRight="2dp"
-            android:layout_weight="0.88"
+            android:layout_weight="0.85"
             android:background="@drawable/bg_pill_key_dark"
             android:contentDescription="نیم‌فاصله"
             android:padding="9dp"
@@ -416,7 +392,7 @@
             android:id="@+id/btnPeriod"
             android:layout_width="0dp"
             android:layout_height="44dp"
-            android:layout_marginRight="1dp"
+            android:layout_marginRight="2dp"
             android:layout_weight="0.65"
             android:background="@drawable/bg_floating_key_dark"
             android:minWidth="0dp"
@@ -425,14 +401,14 @@
             android:stateListAnimator="@null"
             android:text="."
             android:textAllCaps="false"
-            android:textSize="24sp" />
+            android:textSize="22sp" />
 
         <LinearLayout
             android:id="@+id/btnReturn"
             android:layout_width="0dp"
             android:layout_height="44dp"
             android:layout_marginLeft="2dp"
-            android:layout_weight="1.85"
+            android:layout_weight="1.95"
             android:background="@drawable/bg_floating_key_dark"
             android:clickable="true"
             android:focusable="true"
@@ -455,6 +431,59 @@
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_return" />
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- iOS 27 Bottom Liquid Glass Accessory Chin: Globe + Emoji (left) and Voice Mic (right) -->
+    <LinearLayout
+        android:id="@+id/bottomChin"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginTop="4dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp">
+
+        <ImageButton
+            android:id="@+id/btnLang"
+            android:layout_width="36dp"
+            android:layout_height="34dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="تغییر زبان"
+            android:padding="5dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_globe"
+            android:stateListAnimator="@null" />
+
+        <ImageButton
+            android:id="@+id/btnEmoji"
+            android:layout_width="36dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="12dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="ایموجی"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_emoji"
+            android:stateListAnimator="@null" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/btnChinMic"
+            android:layout_width="36dp"
+            android:layout_height="34dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="تایپ صوتی"
+            android:padding="5dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_mic"
+            android:stateListAnimator="@null" />
     </LinearLayout>
 
 </com.ios27.liquidkeyboard.KeyLightContainer>
