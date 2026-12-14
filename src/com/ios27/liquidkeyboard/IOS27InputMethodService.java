@@ -7,7 +7,9 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.content.res.Configuration;
 import android.Manifest;
@@ -495,12 +497,17 @@ public class IOS27InputMethodService extends InputMethodService {
         }
     }
 
+    private boolean isLight272() {
+        return "ios27_2".equals(prefs.getLightStyle());
+    }
+
     private float getLayoutCornerRadiusDp() {
+        boolean dark = prefs.isEffectiveDark(this);
         switch (prefs.getLayoutStyle()) {
             case "gboard": return 9f;
             case "samsung": return 11f;
-            case "sony": return 6.5f;
-            default: return 8.5f;
+            case "sony": return 7f;
+            default: return dark ? 12.0f : (isLight272() ? 13.0f : 11.5f);
         }
     }
 
@@ -508,22 +515,23 @@ public class IOS27InputMethodService extends InputMethodService {
         String c = prefs.getColorTheme();
         String gs = prefs.getGlassStyle();
         int acc = getAccentColor();
+        boolean l272 = isLight272();
         int startC, endC, strokeC;
         if (dark) {
             strokeC = "neon".equals(gs)
                 ? Color.argb(150, Color.red(acc), Color.green(acc), Color.blue(acc))
-                : ("crystal".equals(gs) ? Color.parseColor("#48FFFFFF") : Color.parseColor("#26FFFFFF"));
+                : ("crystal".equals(gs) ? Color.parseColor("#48FFFFFF") : Color.parseColor("#30FFFFFF"));
             switch (c) {
-                case "ocean":    startC = Color.parseColor("#D40B1B2B"); endC = Color.parseColor("#EB06101B"); break;
-                case "purple":   startC = Color.parseColor("#D41A102B"); endC = Color.parseColor("#EB0E081A"); break;
-                case "rose":     startC = Color.parseColor("#D426101B"); endC = Color.parseColor("#EB160810"); break;
-                case "emerald":  startC = Color.parseColor("#D40B2118"); endC = Color.parseColor("#EB06140E"); break;
-                case "amber":    startC = Color.parseColor("#D424190C"); endC = Color.parseColor("#EB140D06"); break;
-                case "aurora":   startC = Color.parseColor("#D4141838"); endC = Color.parseColor("#EB09222B"); break;
-                case "sunset":   startC = Color.parseColor("#D42B1418"); endC = Color.parseColor("#EB1B0B1E"); break;
-                case "mint":     startC = Color.parseColor("#D40A2424"); endC = Color.parseColor("#EB061619"); break;
-                case "obsidian": startC = Color.parseColor("#DE0B0B0D"); endC = Color.parseColor("#F5030305"); break;
-                default:         startC = Color.parseColor("#82121216"); endC = Color.parseColor("#A40A0A0E"); break;
+                case "ocean":    startC = Color.parseColor("#D00B1B2B"); endC = Color.parseColor("#E606101B"); break;
+                case "purple":   startC = Color.parseColor("#D01A102B"); endC = Color.parseColor("#E60E081A"); break;
+                case "rose":     startC = Color.parseColor("#D026101B"); endC = Color.parseColor("#E6160810"); break;
+                case "emerald":  startC = Color.parseColor("#D00B2118"); endC = Color.parseColor("#E606140E"); break;
+                case "amber":    startC = Color.parseColor("#D024190C"); endC = Color.parseColor("#E6140D06"); break;
+                case "aurora":   startC = Color.parseColor("#D0141838"); endC = Color.parseColor("#E609222B"); break;
+                case "sunset":   startC = Color.parseColor("#D02B1418"); endC = Color.parseColor("#E61B0B1E"); break;
+                case "mint":     startC = Color.parseColor("#D00A2424"); endC = Color.parseColor("#E6061619"); break;
+                case "obsidian": startC = Color.parseColor("#DC0B0B0D"); endC = Color.parseColor("#F0030305"); break;
+                default:         startC = Color.parseColor("#C8111216"); endC = Color.parseColor("#DE0B0C10"); break;
             }
             if ("crystal".equals(gs)) {
                 startC = Color.argb(112, Color.red(startC), Color.green(startC), Color.blue(startC));
@@ -535,151 +543,210 @@ public class IOS27InputMethodService extends InputMethodService {
         } else {
             strokeC = "neon".equals(gs)
                 ? Color.argb(145, Color.red(acc), Color.green(acc), Color.blue(acc))
-                : ("crystal".equals(gs) ? Color.parseColor("#F0FFFFFF") : Color.parseColor("#D4FFFFFF"));
+                : ("crystal".equals(gs) ? Color.parseColor("#F0FFFFFF") : (l272 ? Color.parseColor("#D4D7DF") : Color.parseColor("#C2C6D0")));
             switch (c) {
-                case "ocean":    startC = Color.parseColor("#CEE3F4FC"); endC = Color.parseColor("#DFCEEAF8"); break;
-                case "purple":   startC = Color.parseColor("#CEF1E8FC"); endC = Color.parseColor("#DFE4D5F8"); break;
-                case "rose":     startC = Color.parseColor("#CEFCE8EE"); endC = Color.parseColor("#DFF8D6E0"); break;
-                case "emerald":  startC = Color.parseColor("#CEE6F9EE"); endC = Color.parseColor("#DFD2F2DF"); break;
-                case "amber":    startC = Color.parseColor("#CEFCF3E3"); endC = Color.parseColor("#DFF8E6CA"); break;
-                case "aurora":   startC = Color.parseColor("#CEE6EAFC"); endC = Color.parseColor("#DFD4F2F0"); break;
-                case "sunset":   startC = Color.parseColor("#CEFDEBE6"); endC = Color.parseColor("#DFF8D9E6"); break;
-                case "mint":     startC = Color.parseColor("#CEE3FBF7"); endC = Color.parseColor("#DFCCF5EE"); break;
-                case "obsidian": startC = Color.parseColor("#DCE4E6EB"); endC = Color.parseColor("#EBD4D7DF"); break;
-                default:         startC = Color.parseColor("#D4CFD4E4"); endC = Color.parseColor("#E2C6CCDE"); break;
+                case "ocean":    startC = Color.parseColor("#DCE3F4FC"); endC = Color.parseColor("#E8CEEAF8"); break;
+                case "purple":   startC = Color.parseColor("#DCF1E8FC"); endC = Color.parseColor("#E8E4D5F8"); break;
+                case "rose":     startC = Color.parseColor("#DCFCE8EE"); endC = Color.parseColor("#E8F8D6E0"); break;
+                case "emerald":  startC = Color.parseColor("#DCE6F9EE"); endC = Color.parseColor("#E8D2F2DF"); break;
+                case "amber":    startC = Color.parseColor("#DCFCF3E3"); endC = Color.parseColor("#E8F8E6CA"); break;
+                case "aurora":   startC = Color.parseColor("#DCE6EAFC"); endC = Color.parseColor("#E8D4F2F0"); break;
+                case "sunset":   startC = Color.parseColor("#DCFDEBE6"); endC = Color.parseColor("#E8F8D9E6"); break;
+                case "mint":     startC = Color.parseColor("#DCE3FBF7"); endC = Color.parseColor("#E8CCF5EE"); break;
+                case "obsidian": startC = Color.parseColor("#E4E4E6EB"); endC = Color.parseColor("#F0D4D7DF"); break;
+                default:
+                    if (l272) {
+                        startC = Color.parseColor("#EAECEF");
+                        endC = Color.parseColor("#E4E7EC");
+                    } else {
+                        startC = Color.parseColor("#E1E4EA");
+                        endC = Color.parseColor("#DADEE6");
+                    }
+                    break;
             }
             if ("crystal".equals(gs)) {
-                startC = Color.argb(142, Color.red(startC), Color.green(startC), Color.blue(startC));
-                endC = Color.argb(168, Color.red(endC), Color.green(endC), Color.blue(endC));
+                startC = Color.argb(150, Color.red(startC), Color.green(startC), Color.blue(startC));
+                endC = Color.argb(176, Color.red(endC), Color.green(endC), Color.blue(endC));
             } else if ("smoked".equals(gs)) {
-                startC = Color.argb(232, Math.max(0, Color.red(startC) - 12), Math.max(0, Color.green(startC) - 12), Math.max(0, Color.blue(startC) - 12));
-                endC = Color.argb(244, Math.max(0, Color.red(endC) - 14), Math.max(0, Color.green(endC) - 14), Math.max(0, Color.blue(endC) - 14));
+                startC = Color.argb(236, Math.max(0, Color.red(startC) - 10), Math.max(0, Color.green(startC) - 10), Math.max(0, Color.blue(startC) - 10));
+                endC = Color.argb(246, Math.max(0, Color.red(endC) - 12), Math.max(0, Color.green(endC) - 12), Math.max(0, Color.blue(endC) - 12));
             }
         }
         GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{startC, endC});
-        float r = dp(28);
+        float r = dp(26);
         gd.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
-        gd.setStroke(Math.max(1, dp("neon".equals(gs) ? 1.2f : 0.85f)), strokeC);
+        gd.setStroke(Math.max(1, dp("neon".equals(gs) ? 1.2f : 0.9f)), strokeC);
         return gd;
+    }
+
+    private StateListDrawable makeElevatedKeyStateDrawable(int fillNorm, int fillPress, int strokeNorm, float strokeWDp, float radiusPx, int bottomShadowColor, boolean withBottomShadow) {
+        GradientDrawable dNorm = new GradientDrawable();
+        dNorm.setColor(fillNorm);
+        dNorm.setCornerRadius(radiusPx);
+        dNorm.setStroke(Math.max(1, dp(strokeWDp)), strokeNorm);
+
+        GradientDrawable dPress = new GradientDrawable();
+        dPress.setColor(fillPress);
+        dPress.setCornerRadius(radiusPx);
+        dPress.setStroke(Math.max(1, dp(strokeWDp)), strokeNorm);
+
+        Drawable normLayer = dNorm;
+        Drawable pressLayer = dPress;
+        if (withBottomShadow) {
+            int shadowInset = Math.max(1, dp(1.5f));
+            GradientDrawable shadowNorm = new GradientDrawable();
+            shadowNorm.setColor(bottomShadowColor);
+            shadowNorm.setCornerRadius(radiusPx);
+            LayerDrawable ldNorm = new LayerDrawable(new Drawable[]{shadowNorm, dNorm});
+            ldNorm.setLayerInset(1, 0, 0, 0, shadowInset);
+            normLayer = ldNorm;
+
+            GradientDrawable shadowPress = new GradientDrawable();
+            shadowPress.setColor(bottomShadowColor);
+            shadowPress.setCornerRadius(radiusPx);
+            LayerDrawable ldPress = new LayerDrawable(new Drawable[]{shadowPress, dPress});
+            ldPress.setLayerInset(1, 0, shadowInset / 2, 0, shadowInset / 2);
+            pressLayer = ldPress;
+        }
+
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(new int[]{android.R.attr.state_pressed}, pressLayer);
+        sld.addState(new int[]{}, normLayer);
+        return sld;
+    }
+
+    private StateListDrawable makeNumberRowKeyDrawable(boolean dark) {
+        String gs = prefs.getGlassStyle();
+        int acc = getAccentColor();
+        float radius = dp(18f);
+        if (dark) {
+            int fillNorm = "crystal".equals(gs) ? Color.parseColor("#2EFFFFFF")
+                    : ("neon".equals(gs) ? Color.parseColor("#2E161A26") : Color.parseColor("#524E525A"));
+            int fillPress = "neon".equals(gs)
+                    ? Color.argb(120, Color.red(acc), Color.green(acc), Color.blue(acc))
+                    : Color.parseColor("#76727A84");
+            int strokeNorm = "neon".equals(gs)
+                    ? Color.argb(130, Color.red(acc), Color.green(acc), Color.blue(acc))
+                    : Color.parseColor("#34FFFFFF");
+            return makeElevatedKeyStateDrawable(fillNorm, fillPress, strokeNorm, 0.85f, radius, 0, false);
+        } else {
+            boolean l272 = isLight272();
+            int fillNorm = "crystal".equals(gs) ? Color.parseColor("#CEFFFFFF") : Color.parseColor("#FFFFFFFF");
+            int fillPress = l272 ? Color.parseColor("#EEF0F4") : Color.parseColor("#EAECEF");
+            int strokeNorm = "neon".equals(gs)
+                    ? Color.argb(120, Color.red(acc), Color.green(acc), Color.blue(acc))
+                    : (l272 ? Color.parseColor("#12000000") : Color.parseColor("#16000000"));
+            return makeElevatedKeyStateDrawable(fillNorm, fillPress, strokeNorm, 0.7f, radius, Color.parseColor("#22000000"), !l272);
+        }
     }
 
     private StateListDrawable makeKeyGlassDrawable(boolean dark, boolean isSpace, boolean isActionPill) {
         String gs = prefs.getGlassStyle();
         int acc = getAccentColor();
-        float radius = dp(isSpace ? Math.max(8.5f, getLayoutCornerRadiusDp()) : getLayoutCornerRadiusDp());
+        float radius = dp(isSpace ? Math.max(12.5f, getLayoutCornerRadiusDp()) : getLayoutCornerRadiusDp());
 
         int fillNorm, fillPress, strokeNorm;
-        float strokeW = 0.7f;
+        float strokeW = 0.85f;
+        boolean bottomShadow = false;
 
         if (dark) {
             if ("crystal".equals(gs)) {
-                fillNorm = isActionPill ? Color.parseColor("#1EFFFFFF") : Color.parseColor("#26FFFFFF");
-                fillPress = Color.parseColor("#4AFFFFFF");
-                strokeNorm = Color.parseColor("#48FFFFFF");
-                strokeW = 0.85f;
+                fillNorm = isActionPill ? Color.parseColor("#24FFFFFF") : Color.parseColor("#32FFFFFF");
+                fillPress = Color.parseColor("#54FFFFFF");
+                strokeNorm = Color.parseColor("#4CFFFFFF");
             } else if ("neon".equals(gs)) {
-                fillNorm = isActionPill ? Color.parseColor("#2410131C") : Color.parseColor("#32161A26");
-                fillPress = Color.argb(120, Color.red(acc), Color.green(acc), Color.blue(acc));
-                strokeNorm = Color.argb(isSpace ? 175 : 130, Color.red(acc), Color.green(acc), Color.blue(acc));
+                fillNorm = isActionPill ? Color.parseColor("#2810131C") : Color.parseColor("#36161A26");
+                fillPress = Color.argb(125, Color.red(acc), Color.green(acc), Color.blue(acc));
+                strokeNorm = Color.argb(isSpace ? 175 : 135, Color.red(acc), Color.green(acc), Color.blue(acc));
                 strokeW = 1.0f;
             } else if ("smoked".equals(gs)) {
-                fillNorm = isActionPill ? Color.parseColor("#22FFFFFF") : Color.parseColor("#2CFFFFFF");
-                fillPress = Color.parseColor("#4AFFFFFF");
-                strokeNorm = Color.parseColor("#1AFFFFFF");
-                strokeW = 0.6f;
-            } else {
-                fillNorm = isActionPill ? Color.parseColor("#2AFFFFFF") : (isSpace ? Color.parseColor("#32FFFFFF") : Color.parseColor("#38FFFFFF"));
-                fillPress = Color.parseColor("#58FFFFFF");
+                fillNorm = isActionPill ? Color.parseColor("#28282E38") : Color.parseColor("#3E3B424D");
+                fillPress = Color.parseColor("#605C6470");
                 strokeNorm = Color.parseColor("#24FFFFFF");
                 strokeW = 0.7f;
+            } else {
+                fillNorm = isActionPill ? Color.parseColor("#4440454E") : (isSpace ? Color.parseColor("#625E646E") : Color.parseColor("#5652565E"));
+                fillPress = Color.parseColor("#7A767E8A");
+                strokeNorm = isSpace ? Color.parseColor("#42FFFFFF") : Color.parseColor("#34FFFFFF");
             }
         } else {
+            boolean l272 = isLight272();
+            bottomShadow = !l272;
             if ("crystal".equals(gs)) {
-                fillNorm = isActionPill ? Color.parseColor("#96FFFFFF") : Color.parseColor("#B8FFFFFF");
-                fillPress = Color.parseColor("#EEFFFFFF");
-                strokeNorm = Color.parseColor("#EEFFFFFF");
-                strokeW = 0.9f;
+                fillNorm = isActionPill ? Color.parseColor("#B8FFFFFF") : Color.parseColor("#D8FFFFFF");
+                fillPress = Color.parseColor("#F5FFFFFF");
+                strokeNorm = Color.parseColor("#F0FFFFFF");
+                strokeW = 0.85f;
             } else if ("neon".equals(gs)) {
-                fillNorm = isActionPill ? Color.parseColor("#B8FFFFFF") : Color.parseColor("#D4FFFFFF");
+                fillNorm = isActionPill ? Color.parseColor("#D4FFFFFF") : Color.parseColor("#ECFFFFFF");
                 fillPress = Color.argb(75, Color.red(acc), Color.green(acc), Color.blue(acc));
                 strokeNorm = Color.argb(isSpace ? 165 : 115, Color.red(acc), Color.green(acc), Color.blue(acc));
                 strokeW = 1.0f;
             } else if ("smoked".equals(gs)) {
-                fillNorm = isActionPill ? Color.parseColor("#C8EAECEF") : Color.parseColor("#E2EFF1F5");
+                fillNorm = isActionPill ? Color.parseColor("#E6EEF0F4") : Color.parseColor("#F8FFFFFF");
                 fillPress = Color.parseColor("#FFFFFFFF");
-                strokeNorm = Color.parseColor("#20000000");
-                strokeW = 0.6f;
-            } else {
-                fillNorm = isActionPill ? Color.parseColor("#D2FFFFFF") : Color.parseColor("#ECFFFFFF");
-                fillPress = Color.parseColor("#FFFFFFFF");
-                strokeNorm = Color.parseColor("#1C000000");
+                strokeNorm = Color.parseColor("#1E000000");
                 strokeW = 0.65f;
+            } else {
+                fillNorm = Color.parseColor("#FFFFFFFF");
+                fillPress = l272 ? Color.parseColor("#EEF0F4") : Color.parseColor("#EAECEF");
+                strokeNorm = l272 ? Color.parseColor("#12000000") : Color.parseColor("#16000000");
+                strokeW = 0.7f;
             }
         }
 
-        GradientDrawable dNorm = new GradientDrawable();
-        dNorm.setColor(fillNorm);
-        dNorm.setCornerRadius(radius);
-        dNorm.setStroke(Math.max(1, dp(strokeW)), strokeNorm);
-
-        GradientDrawable dPress = new GradientDrawable();
-        dPress.setColor(fillPress);
-        dPress.setCornerRadius(radius);
-        dPress.setStroke(Math.max(1, dp(strokeW)), strokeNorm);
-
-        StateListDrawable sld = new StateListDrawable();
-        sld.addState(new int[]{android.R.attr.state_pressed}, dPress);
-        sld.addState(new int[]{}, dNorm);
-        return sld;
+        return makeElevatedKeyStateDrawable(fillNorm, fillPress, strokeNorm, strokeW, radius, Color.parseColor("#26000000"), bottomShadow);
     }
 
     private StateListDrawable makeBottomKeyDrawable(boolean dark, boolean isSpace, boolean isReturn) {
-        if (isReturn) {
-            return makeAccentDrawable(Math.max(14f, getLayoutCornerRadiusDp() + 4f));
+        if (isReturn && dark) {
+            return makeAccentDrawable(Math.max(13f, getLayoutCornerRadiusDp() + 1f));
         }
         int acc = getAccentColor();
         int r = Color.red(acc), g = Color.green(acc), b = Color.blue(acc);
-        float radius = dp(isSpace ? Math.max(10f, getLayoutCornerRadiusDp() + 1.5f) : Math.max(9f, getLayoutCornerRadiusDp()));
+        float radius = dp(isSpace ? Math.max(12.5f, getLayoutCornerRadiusDp() + 1f) : Math.max(11f, getLayoutCornerRadiusDp()));
         boolean extraBorder = prefs.isBottomRowBordersEnabled();
+        boolean l272 = isLight272();
 
         int fillNorm, fillPress, strokeNorm;
-        float strokeW = extraBorder ? 1.15f : 0.85f;
-        if (isSpace) {
-            if (dark) {
-                fillNorm = Color.argb(226, Math.min(255, (int) (0x36 * 0.88f + r * 0.12f)), Math.min(255, (int) (0x40 * 0.88f + g * 0.12f)), Math.min(255, (int) (0x54 * 0.88f + b * 0.12f)));
-                fillPress = Color.argb(242, Math.min(255, (int) (0x52 * 0.85f + r * 0.15f)), Math.min(255, (int) (0x60 * 0.85f + g * 0.15f)), Math.min(255, (int) (0x7A * 0.85f + b * 0.15f)));
-                strokeNorm = Color.argb(extraBorder ? 125 : 78, r, g, b);
+        float strokeW = extraBorder ? 1.1f : 0.85f;
+        boolean bottomShadow = !dark && !l272;
+
+        if (dark) {
+            if (isSpace) {
+                fillNorm = Color.argb(232, Math.min(255, (int) (0x60 * 0.90f + r * 0.10f)), Math.min(255, (int) (0x5C * 0.90f + g * 0.10f)), Math.min(255, (int) (0x62 * 0.90f + b * 0.10f)));
+                fillPress = Color.argb(244, Math.min(255, (int) (0x78 * 0.88f + r * 0.12f)), Math.min(255, (int) (0x74 * 0.88f + g * 0.12f)), Math.min(255, (int) (0x7E * 0.88f + b * 0.12f)));
+                strokeNorm = extraBorder ? Color.argb(130, r, g, b) : Color.parseColor("#42FFFFFF");
             } else {
-                fillNorm = Color.argb(238, Math.min(255, (int) (0xF4 * 0.92f + r * 0.08f)), Math.min(255, (int) (0xF7 * 0.92f + g * 0.08f)), Math.min(255, (int) (0xFC * 0.92f + b * 0.08f)));
-                fillPress = Color.parseColor("#FFFFFFFF");
-                strokeNorm = Color.argb(extraBorder ? 115 : 72, r, g, b);
+                fillNorm = Color.argb(226, Math.min(255, (int) (0x3E * 0.84f + r * 0.16f)), Math.min(255, (int) (0x3C * 0.84f + g * 0.16f)), Math.min(255, (int) (0x44 * 0.84f + b * 0.16f)));
+                fillPress = Color.argb(242, Math.min(255, (int) (0x54 * 0.80f + r * 0.20f)), Math.min(255, (int) (0x52 * 0.80f + g * 0.20f)), Math.min(255, (int) (0x5E * 0.80f + b * 0.20f)));
+                strokeNorm = extraBorder ? Color.argb(135, r, g, b) : Color.parseColor("#32FFFFFF");
             }
         } else {
-            if (dark) {
-                fillNorm = Color.argb(215, Math.min(255, (int) (0x23 * 0.82f + r * 0.18f)), Math.min(255, (int) (0x29 * 0.82f + g * 0.18f)), Math.min(255, (int) (0x36 * 0.82f + b * 0.18f)));
-                fillPress = Color.argb(235, Math.min(255, (int) (0x38 * 0.78f + r * 0.22f)), Math.min(255, (int) (0x42 * 0.78f + g * 0.22f)), Math.min(255, (int) (0x54 * 0.78f + b * 0.22f)));
-                strokeNorm = Color.argb(extraBorder ? 130 : 82, r, g, b);
+            if (isReturn) {
+                if (l272) {
+                    fillNorm = Color.parseColor("#FFFFFFFF");
+                    fillPress = Color.parseColor("#EEF0F4");
+                    strokeNorm = extraBorder ? Color.argb(95, r, g, b) : Color.parseColor("#14000000");
+                } else {
+                    fillNorm = Color.argb(255, Math.min(255, (int) (0xF2 * 0.90f + r * 0.10f)), Math.min(255, (int) (0xF5 * 0.90f + g * 0.10f)), Math.min(255, (int) (0xFF * 0.90f + b * 0.10f)));
+                    fillPress = Color.argb(255, Math.min(255, (int) (0xE2 * 0.85f + r * 0.15f)), Math.min(255, (int) (0xEA * 0.85f + g * 0.15f)), Math.min(255, (int) (0xFF * 0.85f + b * 0.15f)));
+                    strokeNorm = Color.argb(extraBorder ? 120 : 80, r, g, b);
+                }
+            } else if (isSpace) {
+                fillNorm = Color.parseColor("#FFFFFFFF");
+                fillPress = l272 ? Color.parseColor("#EEF0F4") : Color.parseColor("#EAECEF");
+                strokeNorm = extraBorder ? Color.argb(100, r, g, b) : (l272 ? Color.parseColor("#12000000") : Color.parseColor("#18000000"));
             } else {
-                fillNorm = Color.argb(230, Math.min(255, (int) (0xD5 * 0.84f + r * 0.16f)), Math.min(255, (int) (0xDC * 0.84f + g * 0.16f)), Math.min(255, (int) (0xE8 * 0.84f + b * 0.16f)));
-                fillPress = Color.parseColor("#FFE8EEF7");
-                strokeNorm = Color.argb(extraBorder ? 115 : 72, r, g, b);
+                float tintW = l272 ? 0.05f : 0.08f;
+                int base = l272 ? 0xF7 : 0xF2;
+                fillNorm = Color.argb(255, Math.min(255, (int) (base * (1f - tintW) + r * tintW)), Math.min(255, (int) ((base + 1) * (1f - tintW) + g * tintW)), Math.min(255, (int) ((base + 5) * (1f - tintW) + b * tintW)));
+                fillPress = l272 ? Color.parseColor("#FFE8ECF4") : Color.parseColor("#FFE4E8F2");
+                strokeNorm = Color.argb(extraBorder ? 105 : (l272 ? 50 : 72), r, g, b);
             }
         }
 
-        GradientDrawable dNorm = new GradientDrawable();
-        dNorm.setColor(fillNorm);
-        dNorm.setCornerRadius(radius);
-        dNorm.setStroke(Math.max(1, dp(strokeW)), strokeNorm);
-
-        GradientDrawable dPress = new GradientDrawable();
-        dPress.setColor(fillPress);
-        dPress.setCornerRadius(radius);
-        dPress.setStroke(Math.max(1, dp(strokeW)), strokeNorm);
-
-        StateListDrawable sld = new StateListDrawable();
-        sld.addState(new int[]{android.R.attr.state_pressed}, dPress);
-        sld.addState(new int[]{}, dNorm);
-        return sld;
+        return makeElevatedKeyStateDrawable(fillNorm, fillPress, strokeNorm, strokeW, radius, Color.parseColor("#26000000"), bottomShadow);
     }
 
     private StateListDrawable makeAccentDrawable(float radiusDp) {
@@ -1924,8 +1991,9 @@ public class IOS27InputMethodService extends InputMethodService {
         btnPeriod.setTextSize(22f * bottomFontScale);
 
         btnReturn.setBackground(makeBottomKeyDrawable(dark, false, true));
-        tvReturnLabel.setTextColor(Color.WHITE);
-        ivReturnIcon.setColorFilter(Color.WHITE);
+        int returnTint = dark ? Color.WHITE : (isLight272() ? Color.parseColor("#1C1C1E") : getAccentColor());
+        tvReturnLabel.setTextColor(returnTint);
+        ivReturnIcon.setColorFilter(returnTint);
         tvReturnLabel.setVisibility(View.GONE);
         updateVoiceButtonUI();
 
@@ -2044,7 +2112,7 @@ public class IOS27InputMethodService extends InputMethodService {
                 btn.setMinimumHeight(0);
                 btn.setTypeface(activeTf);
                 btn.setTextColor(textColor);
-                btn.setBackgroundResource(pillBg);
+                btn.setBackground(makeNumberRowKeyDrawable(dark));
                 btn.setTextSize(15.5f * fontScale);
                 btn.setText(digit);
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, numRowHeight, 1f);
@@ -2145,17 +2213,23 @@ public class IOS27InputMethodService extends InputMethodService {
                 lp.rightMargin = marginH;
 
                 if (raw.equals("SHIFT")) {
-                    // Clean Shift arrow: NO blue border/fill when touched or active; only the arrow color changes & arrow is slightly larger!
                     ImageButton btn = createIconKey(lp, floatBg);
-                    if (!"ios".equals(layoutStyle)) {
-                        btn.setBackground(makeKeyGlassDrawable(dark, false, true));
+                    boolean shiftActive = isShift || isCaps;
+                    if (shiftActive) {
+                        if (dark) {
+                            btn.setBackground(makeAccentDrawable(getLayoutCornerRadiusDp()));
+                        } else {
+                            btn.setBackground(makeKeyGlassDrawable(false, false, true));
+                        }
+                    } else {
+                        btn.setBackground(dark ? makeBottomKeyDrawable(true, false, false) : makeKeyGlassDrawable(false, false, true));
                     }
                     int shiftPad = Math.max(dp(4), Math.round(dp(7) * iconScale));
                     btn.setPadding(shiftPad, shiftPad, shiftPad, shiftPad);
                     btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     int resId = isCaps ? R.drawable.ic_capslock : (isShift ? R.drawable.ic_shift_fill : R.drawable.ic_shift);
                     btn.setImageResource(resId);
-                    btn.setColorFilter((isShift || isCaps) ? getAccentColor() : iconTint);
+                    btn.setColorFilter(shiftActive ? (dark ? Color.WHITE : getAccentColor()) : iconTint);
                     attachSpringTap(btn, false, () -> {
                         playFeedback(btn, AudioManager.FX_KEYPRESS_STANDARD);
                         long now = System.currentTimeMillis();
@@ -2170,9 +2244,8 @@ public class IOS27InputMethodService extends InputMethodService {
                     });
                     rowLayout.addView(btn);
                 } else if (raw.equals("BACKSPACE")) {
-                    // Borderless floating Backspace SVG icon (like 2212.jpg!)
                     ImageButton btn = createIconKey(lp, floatBg);
-                    if (isSymMode || !"ios".equals(layoutStyle)) btn.setBackground(makeBottomKeyDrawable(dark, false, false));
+                    btn.setBackground(dark ? makeBottomKeyDrawable(true, false, false) : makeKeyGlassDrawable(false, false, true));
                     int bsPad = Math.max(dp(5), Math.round(dp(8) * iconScale));
                     btn.setPadding(bsPad, bsPad, bsPad, bsPad);
                     btn.setImageResource(R.drawable.ic_backspace);
@@ -2433,6 +2506,21 @@ public class IOS27InputMethodService extends InputMethodService {
         btnClipboardPaste.setVisibility(hasClip ? View.VISIBLE : View.GONE);
     }
 
+    private StateListDrawable makeSuggestionSlotDrawable(boolean dark) {
+        GradientDrawable norm = new GradientDrawable();
+        norm.setColor(Color.TRANSPARENT);
+        norm.setCornerRadius(dp(8));
+
+        GradientDrawable press = new GradientDrawable();
+        press.setCornerRadius(dp(8));
+        press.setColor(dark ? Color.parseColor("#28FFFFFF") : Color.parseColor("#18000000"));
+
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(new int[]{android.R.attr.state_pressed}, press);
+        sld.addState(new int[]{}, norm);
+        return sld;
+    }
+
     private StateListDrawable makeSuggestionPillDrawable(boolean dark, boolean primary) {
         int acc = getAccentColor();
         GradientDrawable norm = new GradientDrawable();
@@ -2530,12 +2618,22 @@ public class IOS27InputMethodService extends InputMethodService {
         final String finalCurr = currentWord;
         final String finalPrev = prevWord;
         final boolean needLeadingSpace = !beforeText.isEmpty() && endsWithPunct;
-        int textColor = dark ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
+        int textColor = dark ? Color.parseColor("#F5F5F7") : (isLight272() ? Color.parseColor("#5A5A60") : Color.parseColor("#1C1C1E"));
+        int divColor = dark ? Color.parseColor("#28FFFFFF") : (isLight272() ? Color.parseColor("#16000000") : Color.parseColor("#28000000"));
 
         // In RTL (Persian) show primary suggestion on the right, or natural reading order
         suggestionsContainer.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
 
         for (int i = 0; i < suggestions.size(); i++) {
+            if (i > 0) {
+                View div = new View(this);
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Math.max(1, dp(0.8f)), dp(18));
+                dlp.gravity = Gravity.CENTER_VERTICAL;
+                div.setLayoutParams(dlp);
+                div.setBackgroundColor(divColor);
+                suggestionsContainer.addView(div);
+            }
+
             final String word = suggestions.get(i);
             final boolean isPrimary = (i == 0 && !finalCurr.isEmpty());
 
@@ -2543,17 +2641,17 @@ public class IOS27InputMethodService extends InputMethodService {
             pill.setText(word);
             pill.setTextColor(textColor);
             pill.setTypeface(activeTf, isPrimary ? Typeface.BOLD : Typeface.NORMAL);
-            pill.setTextSize(Math.max(12f, Math.min(16.5f, 13.8f * fs)));
+            pill.setTextSize(Math.max(12f, Math.min(16.5f, 14.0f * fs)));
             pill.setGravity(Gravity.CENTER);
             pill.setSingleLine(true);
             pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            pill.setPadding(dp(8), 0, dp(8), 0);
-            pill.setBackground(makeSuggestionPillDrawable(dark, isPrimary));
+            pill.setPadding(dp(6), 0, dp(6), 0);
+            pill.setBackground(makeSuggestionSlotDrawable(dark));
             pill.setClickable(true);
             pill.setFocusable(true);
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(30), 1f);
-            lp.setMargins(dp(3), 0, dp(3), 0);
+            lp.setMargins(dp(1), 0, dp(1), 0);
             pill.setLayoutParams(lp);
 
             attachSpringTap(pill, () -> {

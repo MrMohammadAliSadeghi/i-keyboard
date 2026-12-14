@@ -13,6 +13,9 @@ public class KeyboardPrefs {
     public String getThemeMode() { return prefs.getString("theme_mode", "auto"); }
     public void setThemeMode(String v) { prefs.edit().putString("theme_mode", v).apply(); }
 
+    public String getLightStyle() { return prefs.getString("light_style", "ios27_3"); }
+    public void setLightStyle(String v) { prefs.edit().putString("light_style", v).apply(); }
+
     public boolean isEffectiveDark(Context ctx) {
         String mode = getThemeMode();
         if ("dark".equals(mode)) return true;
