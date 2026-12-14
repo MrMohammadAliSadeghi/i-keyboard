@@ -1,0 +1,6 @@
+build/
+dist/
+*.apk
+__pycache__/
+.DS_Store
+keystore/release.keystore

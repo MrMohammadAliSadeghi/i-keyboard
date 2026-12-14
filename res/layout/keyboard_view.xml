@@ -1,0 +1,429 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.ios27.liquidkeyboard.KeyLightContainer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/keyboardTray"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_liquid_tray_dark"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:layoutDirection="ltr"
+    android:orientation="vertical"
+    android:paddingLeft="6dp"
+    android:paddingRight="6dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="10dp">
+
+    <!-- Inline Luminous Voice Dictation Bar (appears smoothly when mic is active) -->
+    <com.ios27.liquidkeyboard.VoiceGlowBar
+        android:id="@+id/voiceGlowBar"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginLeft="4dp"
+        android:layout_marginRight="4dp"
+        android:layout_marginBottom="6dp"
+        android:visibility="gone" />
+
+    <!-- Top Bar: Quick Settings Gear + Icon-Only Clipboard Paste + Live Typing Suggestions + Quick Numpad -->
+    <LinearLayout
+        android:id="@+id/suggestionStrip"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginBottom="5dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="2dp"
+        android:paddingRight="2dp">
+
+        <ImageButton
+            android:id="@+id/btnQuickSettings"
+            android:layout_width="32dp"
+            android:layout_height="30dp"
+            android:layout_marginRight="4dp"
+            android:background="@drawable/bg_floating_key_dark"
+            android:contentDescription="تنظیمات سریع"
+            android:padding="5dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_settings"
+            android:stateListAnimator="@null" />
+
+        <LinearLayout
+            android:id="@+id/btnClipboardPaste"
+            android:layout_width="32dp"
+            android:layout_height="30dp"
+            android:layout_marginRight="4dp"
+            android:background="@drawable/bg_floating_key_dark"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/ivClipboardIcon"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:src="@drawable/ic_clipboard" />
+
+            <TextView
+                android:id="@+id/tvClipboardLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                android:text="" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/suggestionsContainer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+
+        <ImageButton
+            android:id="@+id/btnVoice"
+            android:layout_width="32dp"
+            android:layout_height="30dp"
+            android:layout_marginLeft="4dp"
+            android:background="@drawable/bg_floating_key_dark"
+            android:contentDescription="تایپ صوتی"
+            android:padding="5dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_mic"
+            android:stateListAnimator="@null" />
+
+        <ImageButton
+            android:id="@+id/btnQuickNumpad"
+            android:layout_width="32dp"
+            android:layout_height="30dp"
+            android:layout_marginLeft="4dp"
+            android:background="@drawable/bg_floating_key_dark"
+            android:contentDescription="شماره‌گیر عددی"
+            android:padding="5dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_numpad"
+            android:stateListAnimator="@null" />
+    </LinearLayout>
+
+    <!-- In-Keyboard Quick Settings Icon Grid Panel -->
+    <LinearLayout
+        android:id="@+id/settingsPanel"
+        android:layout_width="match_parent"
+        android:layout_height="268dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical"
+        android:paddingLeft="4dp"
+        android:paddingRight="4dp"
+        android:paddingTop="4dp"
+        android:visibility="gone" />
+
+    <!-- Dynamic Key Rows wrapped in SwipeOverlayLayout for fluid Glide/Swipe Typing -->
+    <com.ios27.liquidkeyboard.SwipeOverlayLayout
+        android:id="@+id/swipeOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <LinearLayout
+            android:id="@+id/rowsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical" />
+    </com.ios27.liquidkeyboard.SwipeOverlayLayout>
+
+    <!-- Dedicated Numeric / PIN Keypad Container -->
+    <LinearLayout
+        android:id="@+id/numpadContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical"
+        android:visibility="gone" />
+
+    <!-- iOS 26/27 Liquid Glass Emoji Picker matching 2354.jpg: Full-Width Search Pill + Seamless 8-Col Grid + Bottom Strip (ABC | Categories | Backspace) -->
+    <LinearLayout
+        android:id="@+id/emojiPanel"
+        android:layout_width="match_parent"
+        android:layout_height="292dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical"
+        android:paddingLeft="6dp"
+        android:paddingRight="6dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="2dp"
+        android:visibility="gone">
+
+        <!-- Hidden category label kept for compatibility -->
+        <TextView
+            android:id="@+id/tvEmojiCategoryTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Smileys"
+            android:visibility="gone" />
+
+        <!-- Top Full-Width Frosted Search Pill matching 2354.jpg -->
+        <LinearLayout
+            android:id="@+id/btnEmojiSearch"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginLeft="4dp"
+            android:layout_marginRight="4dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_emoji_search_dark"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp">
+
+            <ImageView
+                android:id="@+id/ivEmojiSearchIcon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginRight="8dp"
+                android:src="@drawable/ic_search" />
+
+            <TextView
+                android:id="@+id/tvEmojiSearchLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Describe an Emoji"
+                android:textColor="#AAFFFFFF"
+                android:textSize="14.5sp" />
+        </LinearLayout>
+
+        <!-- Optional Quick Filter Strip toggled by Search pill -->
+        <HorizontalScrollView
+            android:id="@+id/emojiFilterScroll"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginBottom="6dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/emojiFilterRow"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="4dp"
+                android:paddingRight="4dp" />
+        </HorizontalScrollView>
+
+        <!-- Seamless 8-Column Emoji Grid matching 2354.jpg -->
+        <FrameLayout
+            android:id="@+id/emojiCardFrame"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="true"
+            android:clipToPadding="true">
+
+            <HorizontalScrollView
+                android:id="@+id/emojiScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="always"
+                android:scrollbars="none">
+
+                <GridLayout
+                    android:id="@+id/emojiGrid"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:rowCount="4"
+                    android:paddingLeft="2dp"
+                    android:paddingRight="2dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp" />
+            </HorizontalScrollView>
+        </FrameLayout>
+
+        <!-- Clean Single-Row Bottom Category Bar matching 2354.jpg: ABC | Categories | Backspace -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="4dp"
+            android:paddingRight="4dp">
+
+            <TextView
+                android:id="@+id/btnEmojiBack"
+                android:layout_width="42dp"
+                android:layout_height="36dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="ABC"
+                android:textColor="#CCFFFFFF"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <HorizontalScrollView
+                android:id="@+id/emojiTabsDock"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="2dp"
+                android:fillViewport="true"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/emojiTabs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <ImageButton
+                android:id="@+id/btnEmojiBackspace"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="پاک کردن"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_backspace"
+                android:stateListAnimator="@null" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bottom Row (Borderless A/a + Globe | Frosted Pill Spacebar | Period Pill . | Borderless Return ↵) -->
+    <LinearLayout
+        android:id="@+id/bottomBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="4dp"
+        android:paddingRight="4dp">
+
+        <Button
+            android:id="@+id/btnMode"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1.0"
+            android:background="@drawable/bg_floating_key_dark"
+            android:minWidth="0dp"
+            android:padding="0dp"
+            android:stateListAnimator="@null"
+            android:text="۱۲۳"
+            android:textAllCaps="false"
+            android:textSize="14.5sp" />
+
+        <ImageButton
+            android:id="@+id/btnEmoji"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="0.88"
+            android:background="@drawable/bg_floating_key_dark"
+            android:contentDescription="ایموجی"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_emoji"
+            android:stateListAnimator="@null" />
+
+        <ImageButton
+            android:id="@+id/btnLang"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="0.95"
+            android:background="@drawable/bg_floating_key_dark"
+            android:contentDescription="تغییر زبان"
+            android:padding="7dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_globe"
+            android:stateListAnimator="@null" />
+
+        <Button
+            android:id="@+id/btnSpace"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginLeft="2dp"
+            android:layout_marginRight="2dp"
+            android:layout_weight="2.55"
+            android:background="@drawable/bg_space_pill_dark"
+            android:minWidth="0dp"
+            android:padding="0dp"
+            android:stateListAnimator="@null"
+            android:text="فاصله"
+            android:textAllCaps="false"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/btnZwnj"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginRight="2dp"
+            android:layout_weight="0.88"
+            android:background="@drawable/bg_pill_key_dark"
+            android:contentDescription="نیم‌فاصله"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_zwnj"
+            android:stateListAnimator="@null" />
+
+        <Button
+            android:id="@+id/btnPeriod"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginRight="1dp"
+            android:layout_weight="0.65"
+            android:background="@drawable/bg_floating_key_dark"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:stateListAnimator="@null"
+            android:text="."
+            android:textAllCaps="false"
+            android:textSize="24sp" />
+
+        <LinearLayout
+            android:id="@+id/btnReturn"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginLeft="2dp"
+            android:layout_weight="1.85"
+            android:background="@drawable/bg_floating_key_dark"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingLeft="6dp"
+            android:paddingRight="6dp">
+
+            <TextView
+                android:id="@+id/tvReturnLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                android:text="" />
+
+            <ImageView
+                android:id="@+id/ivReturnIcon"
+                android:layout_width="28dp"
+                android:layout_height="22dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_return" />
+        </LinearLayout>
+    </LinearLayout>
+
+</com.ios27.liquidkeyboard.KeyLightContainer>

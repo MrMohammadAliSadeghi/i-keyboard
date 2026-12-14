@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">i keyboard</string>
+    <string name="ime_name">i keyboard</string>
+    <string name="subtype_fa">فارسی (i keyboard)</string>
+    <string name="subtype_en">English (i keyboard)</string>
+</resources>

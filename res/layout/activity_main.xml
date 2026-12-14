@@ -1,0 +1,832 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#050507"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+    <!-- ==================== PAGE 1: MAIN SETTINGS HOME (matching 2324.jpg) ==================== -->
+    <ScrollView
+        android:id="@+id/pageHome"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingLeft="16dp"
+            android:paddingRight="16dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="96dp">
+
+            <!-- Header: Large Settings Title + Compact Language Pill -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="14dp">
+
+                <TextView
+                    android:id="@+id/tvAppTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="تنظیمات"
+                    android:textColor="#FFFFFF"
+                    android:textSize="30sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/langSwitchPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="3dp">
+
+                    <TextView
+                        android:id="@+id/btnUiFa"
+                        android:layout_width="40dp"
+                        android:layout_height="28dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="فا"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnUiEn"
+                        android:layout_width="40dp"
+                        android:layout_height="28dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="EN"
+                        android:textColor="#9AA2B5"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Frosted Search Bar (live filters rows) -->
+            <LinearLayout
+                android:id="@+id/searchBarBox"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginBottom="18dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp">
+
+                <ImageView
+                    android:id="@+id/ivSearchIcon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_marginEnd="10dp"
+                    android:src="@drawable/ic_search" />
+
+                <EditText
+                    android:id="@+id/etSearchSettings"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="جستجو در تنظیمات..."
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#7A8090"
+                    android:textSize="14.5sp" />
+            </LinearLayout>
+
+            <!-- GROUP 1: KEYBOARD -->
+            <TextView
+                android:id="@+id/tvGrpKeyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginBottom="7dp"
+                android:letterSpacing="0.06"
+                android:text="کیبورد"
+                android:textColor="#7A8090"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/groupCardKeyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="18dp"
+                android:orientation="vertical">
+
+                <!-- Row: Setup & Languages -->
+                <LinearLayout
+                    android:id="@+id/rowNavSetup"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp">
+
+                    <FrameLayout android:id="@+id/iconBgSetup" android:layout_width="34dp" android:layout_height="34dp">
+                        <ImageView android:id="@+id/ivIconSetup" android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="center" android:src="@drawable/ic_globe" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tvNavSetup"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="راه‌اندازی و زبان‌ها"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvValSetup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="فعال"
+                        android:textColor="#7A8090"
+                        android:textSize="13sp" />
+
+                    <ImageView android:id="@+id/chevNavSetup" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_chevron_left" />
+                </LinearLayout>
+
+                <View android:id="@+id/hDiv1" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginStart="60dp" android:layout_marginEnd="14dp" android:background="#20FFFFFF" />
+
+                <!-- Row: Layout & Sizing -->
+                <LinearLayout
+                    android:id="@+id/rowNavLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp">
+
+                    <FrameLayout android:id="@+id/iconBgLayout" android:layout_width="34dp" android:layout_height="34dp">
+                        <ImageView android:id="@+id/ivIconLayout" android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="center" android:src="@drawable/ic_keyboard" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tvNavLayout"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="چیدمان و ابعاد"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvValLayout"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="iOS 27"
+                        android:textColor="#7A8090"
+                        android:textSize="13sp" />
+
+                    <ImageView android:id="@+id/chevNavLayout" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_chevron_left" />
+                </LinearLayout>
+
+                <View android:id="@+id/hDiv2" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginStart="60dp" android:layout_marginEnd="14dp" android:background="#20FFFFFF" />
+
+                <!-- Row: Font & Smart Typing -->
+                <LinearLayout
+                    android:id="@+id/rowNavTyping"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp">
+
+                    <FrameLayout android:id="@+id/iconBgTyping" android:layout_width="34dp" android:layout_height="34dp">
+                        <ImageView android:id="@+id/ivIconTyping" android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="center" android:src="@drawable/ic_qs_font" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tvNavTyping"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="فونت و تایپ هوشمند"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvValTyping"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="فونت iOS"
+                        android:textColor="#7A8090"
+                        android:textSize="13sp" />
+
+                    <ImageView android:id="@+id/chevNavTyping" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_chevron_left" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- GROUP 2: LOOK & FEEL -->
+            <TextView
+                android:id="@+id/tvGrpLook"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginBottom="7dp"
+                android:letterSpacing="0.06"
+                android:text="ظاهر و حس"
+                android:textColor="#7A8090"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/groupCardLook"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="18dp"
+                android:orientation="vertical">
+
+                <!-- Row: Appearance -->
+                <LinearLayout
+                    android:id="@+id/rowNavAppearance"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp">
+
+                    <FrameLayout android:id="@+id/iconBgAppearance" android:layout_width="34dp" android:layout_height="34dp">
+                        <ImageView android:id="@+id/ivIconAppearance" android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="center" android:src="@drawable/ic_qs_palette" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tvNavAppearance"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="ظاهر و شیشه مایع"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvValAppearance"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="شیشه مایع"
+                        android:textColor="#7A8090"
+                        android:textSize="13sp" />
+
+                    <ImageView android:id="@+id/chevNavAppearance" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_chevron_left" />
+                </LinearLayout>
+
+                <View android:id="@+id/hDiv3" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginStart="60dp" android:layout_marginEnd="14dp" android:background="#20FFFFFF" />
+
+                <!-- Row: Sound & Haptics -->
+                <LinearLayout
+                    android:id="@+id/rowNavFeedback"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp">
+
+                    <FrameLayout android:id="@+id/iconBgFeedback" android:layout_width="34dp" android:layout_height="34dp">
+                        <ImageView android:id="@+id/ivIconFeedback" android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="center" android:src="@drawable/ic_qs_sound" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tvNavFeedback"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="صدا و لرزش"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvValFeedback"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="55%"
+                        android:textColor="#7A8090"
+                        android:textSize="13sp" />
+
+                    <ImageView android:id="@+id/chevNavFeedback" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_chevron_left" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- GROUP 3: TOOLS & DATA -->
+            <TextView
+                android:id="@+id/tvGrpTools"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginBottom="7dp"
+                android:letterSpacing="0.06"
+                android:text="ابزارها و پشتیبان"
+                android:textColor="#7A8090"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/groupCardTools"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Row: Voice Typing -->
+                <LinearLayout
+                    android:id="@+id/rowNavVoice"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp">
+
+                    <FrameLayout android:id="@+id/iconBgVoice" android:layout_width="34dp" android:layout_height="34dp">
+                        <ImageView android:id="@+id/ivIconVoice" android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="center" android:src="@drawable/ic_mic" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tvNavVoice"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="تایپ صوتی"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvValVoice"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="آماده"
+                        android:textColor="#7A8090"
+                        android:textSize="13sp" />
+
+                    <ImageView android:id="@+id/chevNavVoice" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_chevron_left" />
+                </LinearLayout>
+
+                <View android:id="@+id/hDiv4" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginStart="60dp" android:layout_marginEnd="14dp" android:background="#20FFFFFF" />
+
+                <!-- Row: Backup & Restore -->
+                <LinearLayout
+                    android:id="@+id/rowNavBackup"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp">
+
+                    <FrameLayout android:id="@+id/iconBgBackup" android:layout_width="34dp" android:layout_height="34dp">
+                        <ImageView android:id="@+id/ivIconBackup" android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="center" android:src="@drawable/ic_clipboard" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tvNavBackup"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:text="پشتیبان‌گیری و بازیابی"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvValBackup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="JSON"
+                        android:textColor="#7A8090"
+                        android:textSize="13sp" />
+
+                    <ImageView android:id="@+id/chevNavBackup" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_chevron_left" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ==================== PAGE 2: SUB-PAGE CONTAINER (matching 2325.jpg) ==================== -->
+    <LinearLayout
+        android:id="@+id/subPageWrapper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <!-- iOS 27 Top Navigation Bar: Centered Title + Frosted Back Pill -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp">
+
+            <TextView
+                android:id="@+id/tvSubPageTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="ظاهر"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/btnSubBack"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_gravity="start|center_vertical"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp">
+
+                <ImageView
+                    android:id="@+id/ivSubBackArrow"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="4dp"
+                    android:src="@drawable/ic_chevron_left" />
+
+                <TextView
+                    android:id="@+id/tvSubBack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="بازگشت"
+                    android:textColor="#0A84FF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <ScrollView
+            android:id="@+id/subPageScroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingLeft="16dp"
+                android:paddingRight="16dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="96dp">
+
+                <!-- ===== SUB-PAGE: SETUP & LANGUAGES ===== -->
+                <LinearLayout android:id="@+id/pageSetup" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                    <TextView android:id="@+id/tvSubSecSetup" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginBottom="7dp" android:text="فعال‌سازی کیبورد" android:textColor="#7A8090" android:textSize="11.5sp" android:textStyle="bold" />
+                    <LinearLayout android:id="@+id/subCardSetup" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+                        <TextView android:id="@+id/tvSetupStatusDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:text="وضعیت کیبورد" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                            <Button android:id="@+id/btnEnableKeyboard" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginEnd="5dp" android:layout_weight="1" android:stateListAnimator="@null" android:text="۱. فعال‌سازی" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="13.5sp" />
+                            <Button android:id="@+id/btnSelectKeyboard" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="5dp" android:layout_weight="1" android:stateListAnimator="@null" android:text="۲. انتخاب کیبورد" android:textAllCaps="false" android:textColor="#0A84FF" android:textSize="13.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ===== SUB-PAGE: APPEARANCE (matching 2325.jpg with PREVIEW card + Segmented Controls) ===== -->
+                <LinearLayout android:id="@+id/pageAppearance" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                    <TextView android:id="@+id/tvPreviewHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginBottom="7dp" android:text="پیش‌نمایش" android:textColor="#7A8090" android:textSize="11.5sp" android:textStyle="bold" />
+                    <!-- Live Mini-Keyboard Preview Card -->
+                    <LinearLayout android:id="@+id/previewCardOuter" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="18dp" android:orientation="vertical" android:padding="12dp">
+                        <LinearLayout android:id="@+id/previewMiniKeyboard" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="10dp">
+                            <TextView android:id="@+id/tvMiniBadge" android:layout_width="wrap_content" android:layout_height="22dp" android:layout_gravity="center_horizontal" android:layout_marginBottom="8dp" android:gravity="center" android:paddingLeft="12dp" android:paddingRight="12dp" android:text="i keyboard • Liquid Glass" android:textColor="#FFFFFF" android:textSize="11sp" />
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:layout_marginBottom="6dp" android:orientation="horizontal">
+                                <TextView android:id="@+id/mk1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1" android:gravity="center" android:text="Q" android:textColor="#FFFFFF" android:textSize="12sp" />
+                                <TextView android:id="@+id/mk2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1" android:gravity="center" android:text="W" android:textColor="#FFFFFF" android:textSize="12sp" />
+                                <TextView android:id="@+id/mk3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1" android:gravity="center" android:text="E" android:textColor="#FFFFFF" android:textSize="12sp" />
+                                <TextView android:id="@+id/mk4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1" android:gravity="center" android:text="R" android:textColor="#FFFFFF" android:textSize="12sp" />
+                                <TextView android:id="@+id/mk5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1" android:gravity="center" android:text="T" android:textColor="#FFFFFF" android:textSize="12sp" />
+                                <TextView android:id="@+id/mk6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1" android:gravity="center" android:text="Y" android:textColor="#FFFFFF" android:textSize="12sp" />
+                                <TextView android:id="@+id/mk7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1" android:gravity="center" android:text="U" android:textColor="#FFFFFF" android:textSize="12sp" />
+                                <TextView android:id="@+id/mk8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1" android:gravity="center" android:text="I" android:textColor="#FFFFFF" android:textSize="12sp" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:orientation="horizontal">
+                                <TextView android:id="@+id/mk123" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1.2" android:gravity="center" android:text="123" android:textColor="#FFFFFF" android:textSize="11sp" />
+                                <TextView android:id="@+id/mkSpace" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="3.4" android:gravity="center" android:text="فارسی / English" android:textColor="#FFFFFF" android:textSize="11sp" />
+                                <TextView android:id="@+id/mkGo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1.4" android:gravity="center" android:text="Go" android:textColor="#FFFFFF" android:textSize="11.5sp" android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView android:id="@+id/tvThemeStyleHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginBottom="7dp" android:text="تم و سبک" android:textColor="#7A8090" android:textSize="11.5sp" android:textStyle="bold" />
+                    <LinearLayout android:id="@+id/subCardAppearance" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+                        <TextView android:id="@+id/tvThemeModeTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تم کیبورد" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <LinearLayout android:id="@+id/segThemeTrack" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp" android:orientation="horizontal" android:padding="3dp">
+                            <Button android:id="@+id/btnThemeAuto" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="خودکار سیستم" android:textAllCaps="false" android:textSize="12.5sp" />
+                            <Button android:id="@+id/btnThemeDark" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="تیره" android:textAllCaps="false" android:textSize="12.5sp" />
+                            <Button android:id="@+id/btnThemeLight" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="روشن" android:textAllCaps="false" android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divAp1" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="14dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvGlassStyleTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="سبک شیشه مایع" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <LinearLayout android:id="@+id/segGlassTrack" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp" android:orientation="horizontal" android:padding="3dp">
+                            <Button android:id="@+id/btnGlassFrosted" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="شیشه مایع" android:textAllCaps="false" android:textSize="11.5sp" />
+                            <Button android:id="@+id/btnGlassCrystal" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="کریستال" android:textAllCaps="false" android:textSize="11.5sp" />
+                            <Button android:id="@+id/btnGlassNeon" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="نئون" android:textAllCaps="false" android:textSize="11.5sp" />
+                            <Button android:id="@+id/btnGlassSmoked" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="دودی" android:textAllCaps="false" android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divAp2" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="14dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvColorPaletteTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="رنگ تم (۱۰ رنگ)" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:scrollbars="none">
+                            <LinearLayout android:id="@+id/colorSwatchesRow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" />
+                        </HorizontalScrollView>
+
+                        <View android:id="@+id/divAp3" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="14dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvTouchFxTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="جلوه نوری و گرافیکی کلیدها" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:scrollbars="none">
+                            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                                <Button android:id="@+id/btnFxNone" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="6dp" android:minWidth="62dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:stateListAnimator="@null" android:text="خاموش" android:textAllCaps="false" android:textSize="12sp" />
+                                <Button android:id="@+id/btnFxRipple" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="6dp" android:minWidth="66dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:stateListAnimator="@null" android:text="موج نوری" android:textAllCaps="false" android:textSize="12sp" />
+                                <Button android:id="@+id/btnFxGlow" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="6dp" android:minWidth="66dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:stateListAnimator="@null" android:text="هاله نئون" android:textAllCaps="false" android:textSize="12sp" />
+                                <Button android:id="@+id/btnFxSparks" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="6dp" android:minWidth="62dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:stateListAnimator="@null" android:text="جرقه" android:textAllCaps="false" android:textSize="12sp" />
+                                <Button android:id="@+id/btnFxStarburst" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="6dp" android:minWidth="62dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:stateListAnimator="@null" android:text="ستاره" android:textAllCaps="false" android:textSize="12sp" />
+                                <Button android:id="@+id/btnFxRainbow" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="6dp" android:minWidth="68dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:stateListAnimator="@null" android:text="رنگین‌کمان" android:textAllCaps="false" android:textSize="12sp" />
+                                <Button android:id="@+id/btnFxIce" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginEnd="6dp" android:minWidth="68dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:stateListAnimator="@null" android:text="یخ‌زدگی" android:textAllCaps="false" android:textSize="12sp" />
+                                <Button android:id="@+id/btnFxShatter" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="78dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:stateListAnimator="@null" android:text="شکستن شیشه" android:textAllCaps="false" android:textSize="12sp" />
+                            </LinearLayout>
+                        </HorizontalScrollView>
+
+                        <TextView android:id="@+id/tvLightLayerTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="موقعیت هاله نوری" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+                        <LinearLayout android:id="@+id/segLightLayerTrack" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="7dp" android:orientation="horizontal" android:padding="3dp">
+                            <Button android:id="@+id/btnLayerOver" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="روی کلیدها (فعلی)" android:textAllCaps="false" android:textSize="12.5sp" />
+                            <Button android:id="@+id/btnLayerUnder" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="زیر حروف و کلیدها" android:textAllCaps="false" android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divAp4" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="14dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvGlassLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="شدت شیشه‌ای و بلور: 78%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekGlass" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:max="100" android:progress="78" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ===== SUB-PAGE: LAYOUT & SIZING ===== -->
+                <LinearLayout android:id="@+id/pageLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                    <LinearLayout android:id="@+id/subCardLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+                        <TextView android:id="@+id/tvLayoutStyleTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="سبک چیدمان کیبورد" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <LinearLayout android:id="@+id/segLayoutTrack" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp" android:orientation="horizontal" android:padding="3dp">
+                            <Button android:id="@+id/btnLayoutIos" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="iOS 27" android:textAllCaps="false" android:textSize="12sp" />
+                            <Button android:id="@+id/btnLayoutGboard" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="جی‌بورد" android:textAllCaps="false" android:textSize="12sp" />
+                            <Button android:id="@+id/btnLayoutSamsung" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="سامسونگ" android:textAllCaps="false" android:textSize="12sp" />
+                            <Button android:id="@+id/btnLayoutSony" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="سونی" android:textAllCaps="false" android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divL1" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="14dp" android:background="#20FFFFFF" />
+
+                        <LinearLayout android:id="@+id/row_switchNumberRow" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwNumberRow" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="ردیف اعداد در بالای کیبورد" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchNumberRow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+                        <View android:id="@+id/divL2" android:layout_width="match_parent" android:layout_height="0.6dp" android:background="#20FFFFFF" />
+                        <LinearLayout android:id="@+id/row_switchTopBar" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwTopBar" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="نوار ابزار بالا (تنظیمات، میکروفون، پیست)" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchTopBar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+                        <View android:id="@+id/divL3" android:layout_width="match_parent" android:layout_height="0.6dp" android:background="#20FFFFFF" />
+                        <LinearLayout android:id="@+id/row_switchBottomBorders" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwBottomBorders" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="حاشیه شیشه‌ای برای کلیدهای ردیف پایین" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchBottomBorders" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/divL4" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
+
+                        <TextView android:id="@+id/tvKeyHeightLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="اندازه عمودی کلیدها: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekKeyHeight" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="65" android:progress="25" />
+
+                        <TextView android:id="@+id/tvKeyWidthLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="اندازه افقی کلیدها: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekKeyWidth" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="60" android:progress="30" />
+
+                        <TextView android:id="@+id/tvSizeLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="اندازه کلی کیبورد: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="50" android:progress="15" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ===== SUB-PAGE: FONT & SMART TYPING ===== -->
+                <LinearLayout android:id="@+id/pageTyping" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                    <LinearLayout android:id="@+id/subCardTyping" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+                        <TextView android:id="@+id/tvFontTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="فونت کیبورد" android:textColor="#FFFFFF" android:textSize="13.5sp" android:textStyle="bold" />
+                        <LinearLayout android:id="@+id/segFontTrack" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp" android:orientation="horizontal" android:padding="3dp">
+                            <Button android:id="@+id/btnFontSystem" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="فونت سیستم" android:textAllCaps="false" android:textSize="13sp" />
+                            <Button android:id="@+id/btnFontIos" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:stateListAnimator="@null" android:text="فونت iOS" android:textAllCaps="false" android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <TextView android:id="@+id/tvFontSizeLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="اندازه فونت کلیدها: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekFontSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="65" android:progress="20" />
+
+                        <View android:id="@+id/divT1" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginTop="12dp" android:background="#20FFFFFF" />
+
+                        <LinearLayout android:id="@+id/row_switchAutocorrect" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwAutocorrect" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="اصلاح خودکار غلط‌های املایی" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchAutocorrect" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+                        <View android:id="@+id/divT2" android:layout_width="match_parent" android:layout_height="0.6dp" android:background="#20FFFFFF" />
+                        <LinearLayout android:id="@+id/row_switchSuggestions" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwSuggestions" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="پیشنهاد کلمه و پیش‌بینی کلمه بعدی" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchSuggestions" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+                        <View android:id="@+id/divT3" android:layout_width="match_parent" android:layout_height="0.6dp" android:background="#20FFFFFF" />
+                        <LinearLayout android:id="@+id/row_switchSwipe" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwSwipe" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="تایپ کشیدنی (Swipe Typing)" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchSwipe" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ===== SUB-PAGE: SOUND & HAPTICS ===== -->
+                <LinearLayout android:id="@+id/pageFeedback" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                    <LinearLayout android:id="@+id/subCardFeedback" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+                        <LinearLayout android:id="@+id/row_switchPopup" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwPopup" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="نمایش حباب بزرگ‌نمایی کلید" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchPopup" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+                        <View android:id="@+id/divF1" android:layout_width="match_parent" android:layout_height="0.6dp" android:background="#20FFFFFF" />
+                        <LinearLayout android:id="@+id/row_switchSound" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwSound" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="صدای کلیدها (آیفون)" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchSound" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+                        <View android:id="@+id/divF2" android:layout_width="match_parent" android:layout_height="0.6dp" android:background="#20FFFFFF" />
+                        <LinearLayout android:id="@+id/row_switchHaptic" android:layout_width="match_parent" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/tvSwHaptic" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:text="لرزش لمسی (Haptic)" android:textColor="#FFFFFF" android:textSize="14sp" />
+                            <Switch android:id="@+id/switchHaptic" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+                        </LinearLayout>
+
+                        <TextView android:id="@+id/tvHapticStrengthLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="شدت لرزش هنگام تایپ: 55%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekHapticStrength" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="90" android:progress="45" />
+
+                        <EditText
+                            android:id="@+id/etPinTest"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="14dp"
+                            android:hint="تست کیپد اعداد / رمز (PIN)..."
+                            android:inputType="number"
+                            android:paddingLeft="14dp"
+                            android:paddingRight="14dp"
+                            android:textColor="#FFFFFF"
+                            android:textColorHint="#7A8090"
+                            android:textSize="13.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ===== SUB-PAGE: VOICE TYPING ===== -->
+                <LinearLayout android:id="@+id/pageVoice" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                    <LinearLayout android:id="@+id/subCardVoice" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                        <TextView android:id="@+id/tvVoiceDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="14dp" android:lineSpacingExtra="4dp" android:text="برای استفاده از تایپ صوتی با نوار نورانی زنده، مجوز میکروفون را فعال کنید." android:textColor="#9AA2B5" android:textSize="13.5sp" />
+                        <Button
+                            android:id="@+id/btnMicPermission"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:stateListAnimator="@null"
+                            android:text="🎙️ فعال‌سازی مجوز میکروفون"
+                            android:textAllCaps="false"
+                            android:textColor="#38E8FF"
+                            android:textSize="13.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ===== SUB-PAGE: BACKUP & RESTORE ===== -->
+                <LinearLayout android:id="@+id/pageBackup" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                    <LinearLayout android:id="@+id/subCardBackup" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                        <TextView android:id="@+id/tvBackupTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="14dp" android:lineSpacingExtra="4dp" android:text="از تمام تنظیمات ظاهری، چیدمان، جلوه نوری و صدای کیبورد فایل پشتیبان (JSON) تهیه کنید یا در هر زمان بازیابی نمایید." android:textColor="#9AA2B5" android:textSize="13.5sp" />
+                        <Button
+                            android:id="@+id/btnBackupSettings"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginBottom="10dp"
+                            android:stateListAnimator="@null"
+                            android:text="💾 پشتیبان‌گیری از تنظیمات"
+                            android:textAllCaps="false"
+                            android:textColor="#FFFFFF"
+                            android:textSize="14sp" />
+                        <Button
+                            android:id="@+id/btnRestoreSettings"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:stateListAnimator="@null"
+                            android:text="♻️ بازیابی تنظیمات از فایل"
+                            android:textAllCaps="false"
+                            android:textColor="#0A84FF"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+        <!-- Floating Circular Keyboard Preview Button (auto-hides while test bar is open so zero overlap!) -->
+        <ImageButton
+            android:id="@+id/fabKeyboard"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:layout_gravity="bottom|left"
+            android:layout_marginLeft="18dp"
+            android:layout_marginBottom="18dp"
+            android:contentDescription="تست کیبورد"
+            android:elevation="10dp"
+            android:padding="14dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_keyboard"
+            android:stateListAnimator="@null" />
+    </FrameLayout>
+
+    <!-- Docked Live Keyboard Test Bar (sits cleanly BELOW the ScrollView, NEVER overlapping any setting!) -->
+    <LinearLayout
+        android:id="@+id/floatingTestBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="12dp"
+        android:layout_marginRight="12dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="10dp"
+        android:paddingRight="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/etTestArea"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:hint="اینجا بنویسید تا کیبورد را زنده تست کنید..."
+            android:inputType="textMultiLine"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#8E96A8"
+            android:textSize="13.5sp" />
+
+        <ImageButton
+            android:id="@+id/btnCloseTestBar"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@android:color/transparent"
+            android:padding="7dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_close" />
+    </LinearLayout>
+
+</LinearLayout>
