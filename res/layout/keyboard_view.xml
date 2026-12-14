@@ -354,6 +354,37 @@
             android:stateListAnimator="@null" />
 
         <Button
+            android:id="@+id/btnComma"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="0.72"
+            android:background="@drawable/bg_floating_key_dark"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:stateListAnimator="@null"
+            android:text=","
+            android:textAllCaps="false"
+            android:textSize="20sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btnNumpadBottom"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="0.78"
+            android:background="@drawable/bg_floating_key_dark"
+            android:lineSpacingMultiplier="0.82"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:stateListAnimator="@null"
+            android:text="12\n34"
+            android:textAllCaps="false"
+            android:textSize="10.5sp"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/btnSpace"
             android:layout_width="0dp"
             android:layout_height="44dp"

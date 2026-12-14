@@ -48,6 +48,21 @@
                     android:textSize="30sp"
                     android:textStyle="bold" />
 
+                <TextView
+                    android:id="@+id/btnQuickThemeToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="8dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingLeft="12dp"
+                    android:paddingRight="12dp"
+                    android:text="🌙 تیره"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
                 <LinearLayout
                     android:id="@+id/langSwitchPill"
                     android:layout_width="wrap_content"
@@ -648,15 +663,40 @@
 
                         <View android:id="@+id/divL4" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginBottom="12dp" android:background="#20FFFFFF" />
 
-                        <TextView android:id="@+id/tvKeyHeightLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="اندازه عمودی کلیدها: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
-                        <SeekBar android:id="@+id/seekKeyHeight" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="65" android:progress="25" />
+                        <TextView android:id="@+id/tvSizeLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="اندازه کلی کیبورد: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="55" android:progress="25" />
 
-                        <TextView android:id="@+id/tvKeyWidthLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="اندازه افقی کلیدها: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
-                        <SeekBar android:id="@+id/seekKeyWidth" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="60" android:progress="30" />
+                        <TextView android:id="@+id/tvKeyHeightLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="طول (ارتفاع) کیبورد: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekKeyHeight" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="60" android:progress="25" />
 
-                        <TextView android:id="@+id/tvSizeLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="اندازه کلی کیبورد: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
-                        <SeekBar android:id="@+id/seekSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="50" android:progress="15" />
+                        <TextView android:id="@+id/tvKeyboardWidthLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="عرض کیبورد: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekKeyboardWidth" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="28" android:progress="28" />
+
+                        <TextView android:id="@+id/tvKeyWidthLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="فاصله و پهنای کلیدها: 100%" android:textColor="#9AA2B5" android:textSize="13sp" />
+                        <SeekBar android:id="@+id/seekKeyWidth" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="55" android:progress="30" />
+
+                        <Button
+                            android:id="@+id/btnResetSize"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="14dp"
+                            android:stateListAnimator="@null"
+                            android:text="بازنشانی ابعاد به حالت پیش‌فرض"
+                            android:textAllCaps="false"
+                            android:textSize="13sp" />
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvLayoutCaption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:paddingLeft="14dp"
+                        android:paddingRight="14dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="تغییر اندازه کلی، طول و عرض کیبورد به صورت همزمان فونت کلیدها، فاصله سطرها و کادر نوار بالایی را بهینه می‌کند."
+                        android:textColor="#8E8E93"
+                        android:textSize="12.5sp" />
                 </LinearLayout>
 
                 <!-- ===== SUB-PAGE: FONT & SMART TYPING ===== -->
@@ -688,6 +728,18 @@
                             <Switch android:id="@+id/switchSwipe" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
                         </LinearLayout>
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvTypingCaption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:paddingLeft="14dp"
+                        android:paddingRight="14dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="اصلاح خودکار و پیشنهاد کلمات به صورت محلی روی دستگاه پردازش می‌شوند و برای فارسی و انگلیسی فعال هستند."
+                        android:textColor="#8E8E93"
+                        android:textSize="12.5sp" />
                 </LinearLayout>
 
                 <!-- ===== SUB-PAGE: SOUND & HAPTICS ===== -->

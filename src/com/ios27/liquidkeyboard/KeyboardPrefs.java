@@ -62,8 +62,14 @@ public class KeyboardPrefs {
 
     public int getKeyHeight() { return prefs.getInt("key_height", prefs.getInt("key_size", 100)); }
     public void setKeyHeight(int v) {
-        int clamped = Math.max(70, Math.min(140, v));
+        int clamped = Math.max(75, Math.min(135, v));
         prefs.edit().putInt("key_height", clamped).apply();
+    }
+
+    public int getKeyboardWidth() { return prefs.getInt("keyboard_width", 100); }
+    public void setKeyboardWidth(int v) {
+        int clamped = Math.max(72, Math.min(100, v));
+        prefs.edit().putInt("keyboard_width", clamped).apply();
     }
 
     public int getKeyWidth() { return prefs.getInt("key_width", 100); }

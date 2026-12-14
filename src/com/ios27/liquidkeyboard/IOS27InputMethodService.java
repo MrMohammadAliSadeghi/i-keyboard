@@ -113,6 +113,8 @@ public class IOS27InputMethodService extends InputMethodService {
     private Button btnMode;
     private ImageButton btnEmoji;
     private ImageButton btnLang;
+    private Button btnComma;
+    private Button btnNumpadBottom;
     private Button btnSpace;
     private ImageButton btnZwnj;
     private Button btnPeriod;
@@ -141,8 +143,8 @@ public class IOS27InputMethodService extends InputMethodService {
     private long lastShiftTime = 0L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final PathInterpolator iosPressInterpolator = new PathInterpolator(0.20f, 0.0f, 0.15f, 1.0f);
-    private final PathInterpolator springInterpolator = new PathInterpolator(0.18f, 1.18f, 0.32f, 1.0f);
+    private final PathInterpolator iosPressInterpolator = new PathInterpolator(0.22f, 0.0f, 0.12f, 1.0f);
+    private final PathInterpolator springInterpolator = new PathInterpolator(0.16f, 1.12f, 0.28f, 1.0f);
     private final PathInterpolator smoothInterpolator = new PathInterpolator(0.22f, 1.0f, 0.36f, 1.0f);
     private Runnable deleteRunnable;
     private PopupWindow altPopup;
@@ -262,6 +264,8 @@ public class IOS27InputMethodService extends InputMethodService {
         btnMode = rootView.findViewById(R.id.btnMode);
         btnEmoji = rootView.findViewById(R.id.btnEmoji);
         btnLang = rootView.findViewById(R.id.btnLang);
+        btnComma = rootView.findViewById(R.id.btnComma);
+        btnNumpadBottom = rootView.findViewById(R.id.btnNumpadBottom);
         btnSpace = rootView.findViewById(R.id.btnSpace);
         btnZwnj = rootView.findViewById(R.id.btnZwnj);
         btnPeriod = rootView.findViewById(R.id.btnPeriod);
@@ -291,6 +295,10 @@ public class IOS27InputMethodService extends InputMethodService {
 
     private float keyWidthScale() {
         return prefs.getKeyWidth() / 100f;
+    }
+
+    private float keyboardWidthScale() {
+        return prefs.getKeyboardWidth() / 100f;
     }
 
     private float fontScalePref() {
@@ -338,7 +346,7 @@ public class IOS27InputMethodService extends InputMethodService {
             .scaleX(scale)
             .scaleY(scale)
             .translationY(lift)
-            .setDuration(72)
+            .setDuration(55)
             .setInterpolator(iosPressInterpolator)
             .start();
     }
@@ -358,7 +366,7 @@ public class IOS27InputMethodService extends InputMethodService {
             .scaleX(1f)
             .scaleY(1f)
             .translationY(0f)
-            .setDuration(200)
+            .setDuration(175)
             .setInterpolator(springInterpolator)
             .start();
     }
@@ -413,16 +421,16 @@ public class IOS27InputMethodService extends InputMethodService {
         try {
             keyPreviewText.animate().cancel();
             keyPreviewText.setAlpha(0f);
-            keyPreviewText.setScaleX(0.72f);
-            keyPreviewText.setScaleY(0.72f);
-            keyPreviewText.setTranslationY(dp(10));
+            keyPreviewText.setScaleX(0.88f);
+            keyPreviewText.setScaleY(0.88f);
+            keyPreviewText.setTranslationY(dp(6));
             keyPreviewPopup.showAsDropDown(anchor, xOff, yOff);
             keyPreviewText.animate()
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
                 .translationY(0f)
-                .setDuration(115)
+                .setDuration(65)
                 .setInterpolator(springInterpolator)
                 .withLayer()
                 .start();
@@ -431,7 +439,26 @@ public class IOS27InputMethodService extends InputMethodService {
 
     private void hideKeyPreview() {
         if (keyPreviewPopup != null && keyPreviewPopup.isShowing()) {
-            try { keyPreviewPopup.dismiss(); } catch (Throwable ignored) {}
+            try {
+                keyPreviewText.animate().cancel();
+                keyPreviewText.animate()
+                    .alpha(0f)
+                    .scaleX(0.92f)
+                    .scaleY(0.92f)
+                    .setDuration(80)
+                    .setInterpolator(smoothInterpolator)
+                    .withLayer()
+                    .withEndAction(() -> {
+                        try {
+                            if (keyPreviewPopup != null && keyPreviewPopup.isShowing()) {
+                                keyPreviewPopup.dismiss();
+                            }
+                        } catch (Throwable ignored) {}
+                    })
+                    .start();
+            } catch (Throwable ignored) {
+                try { keyPreviewPopup.dismiss(); } catch (Throwable ignored2) {}
+            }
         }
     }
 
@@ -606,6 +633,55 @@ public class IOS27InputMethodService extends InputMethodService {
         return sld;
     }
 
+    private StateListDrawable makeBottomKeyDrawable(boolean dark, boolean isSpace, boolean isReturn) {
+        if (isReturn) {
+            return makeAccentDrawable(Math.max(14f, getLayoutCornerRadiusDp() + 4f));
+        }
+        int acc = getAccentColor();
+        int r = Color.red(acc), g = Color.green(acc), b = Color.blue(acc);
+        float radius = dp(isSpace ? Math.max(10f, getLayoutCornerRadiusDp() + 1.5f) : Math.max(9f, getLayoutCornerRadiusDp()));
+        boolean extraBorder = prefs.isBottomRowBordersEnabled();
+
+        int fillNorm, fillPress, strokeNorm;
+        float strokeW = extraBorder ? 1.15f : 0.85f;
+        if (isSpace) {
+            if (dark) {
+                fillNorm = Color.argb(226, Math.min(255, (int) (0x36 * 0.88f + r * 0.12f)), Math.min(255, (int) (0x40 * 0.88f + g * 0.12f)), Math.min(255, (int) (0x54 * 0.88f + b * 0.12f)));
+                fillPress = Color.argb(242, Math.min(255, (int) (0x52 * 0.85f + r * 0.15f)), Math.min(255, (int) (0x60 * 0.85f + g * 0.15f)), Math.min(255, (int) (0x7A * 0.85f + b * 0.15f)));
+                strokeNorm = Color.argb(extraBorder ? 125 : 78, r, g, b);
+            } else {
+                fillNorm = Color.argb(238, Math.min(255, (int) (0xF4 * 0.92f + r * 0.08f)), Math.min(255, (int) (0xF7 * 0.92f + g * 0.08f)), Math.min(255, (int) (0xFC * 0.92f + b * 0.08f)));
+                fillPress = Color.parseColor("#FFFFFFFF");
+                strokeNorm = Color.argb(extraBorder ? 115 : 72, r, g, b);
+            }
+        } else {
+            if (dark) {
+                fillNorm = Color.argb(215, Math.min(255, (int) (0x23 * 0.82f + r * 0.18f)), Math.min(255, (int) (0x29 * 0.82f + g * 0.18f)), Math.min(255, (int) (0x36 * 0.82f + b * 0.18f)));
+                fillPress = Color.argb(235, Math.min(255, (int) (0x38 * 0.78f + r * 0.22f)), Math.min(255, (int) (0x42 * 0.78f + g * 0.22f)), Math.min(255, (int) (0x54 * 0.78f + b * 0.22f)));
+                strokeNorm = Color.argb(extraBorder ? 130 : 82, r, g, b);
+            } else {
+                fillNorm = Color.argb(230, Math.min(255, (int) (0xD5 * 0.84f + r * 0.16f)), Math.min(255, (int) (0xDC * 0.84f + g * 0.16f)), Math.min(255, (int) (0xE8 * 0.84f + b * 0.16f)));
+                fillPress = Color.parseColor("#FFE8EEF7");
+                strokeNorm = Color.argb(extraBorder ? 115 : 72, r, g, b);
+            }
+        }
+
+        GradientDrawable dNorm = new GradientDrawable();
+        dNorm.setColor(fillNorm);
+        dNorm.setCornerRadius(radius);
+        dNorm.setStroke(Math.max(1, dp(strokeW)), strokeNorm);
+
+        GradientDrawable dPress = new GradientDrawable();
+        dPress.setColor(fillPress);
+        dPress.setCornerRadius(radius);
+        dPress.setStroke(Math.max(1, dp(strokeW)), strokeNorm);
+
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(new int[]{android.R.attr.state_pressed}, dPress);
+        sld.addState(new int[]{}, dNorm);
+        return sld;
+    }
+
     private StateListDrawable makeAccentDrawable(float radiusDp) {
         int acc = getAccentColor();
         int pressed = Color.argb(255, Math.max(0, Color.red(acc) - 35), Math.max(0, Color.green(acc) - 35), Math.max(0, Color.blue(acc) - 35));
@@ -746,6 +822,24 @@ public class IOS27InputMethodService extends InputMethodService {
             renderAll(true);
             updateSuggestions();
         });
+
+        if (btnComma != null) {
+            attachSpringTap(btnComma, () -> {
+                playFeedback(btnComma, AudioManager.FX_KEYPRESS_STANDARD);
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.commitText(prefs.getLanguage().equals("fa") ? "،" : ",", 1);
+                updateSuggestions();
+            });
+        }
+
+        if (btnNumpadBottom != null) {
+            attachSpringTap(btnNumpadBottom, () -> {
+                playFeedback(btnNumpadBottom, AudioManager.FX_KEYPRESS_STANDARD);
+                isEmojiOpen = false;
+                isNumpadMode = true;
+                renderAll(true);
+            });
+        }
 
         final float[] startX = {0f};
         final boolean[] dragged = {false};
@@ -1591,8 +1685,14 @@ public class IOS27InputMethodService extends InputMethodService {
 
         float sc = sizeScale();
         float ks = keyHeightScale();
+        float kbWidthFrac = keyboardWidthScale();
         float fs = fontScalePref();
-        int keyHeight = dp(Math.round(52 * sc * Math.max(0.82f, Math.min(1.22f, ks))));
+        float effectiveFs = fs * (0.68f + 0.32f * sc) * (0.86f + 0.14f * kbWidthFrac);
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int kbSidePad = Math.round(screenW * (1.0f - kbWidthFrac) * 0.5f);
+        numpadContainer.setPadding(kbSidePad, 0, kbSidePad, 0);
+
+        int keyHeight = dp(Math.round(52 * Math.max(0.68f, Math.min(1.55f, sc * ks))));
         int marginH = dp(Math.max(1.5f, 4.5f - (ks - 0.75f) * 5.0f));
         int marginV = dp(Math.max(1.5f, 4.5f - (ks - 0.75f) * 4.5f));
 
@@ -1643,7 +1743,7 @@ public class IOS27InputMethodService extends InputMethodService {
 
                     if (key.equals("DIGIT_LANG")) {
                         btn.setBackgroundResource(floatBg);
-                        btn.setTextSize(15f * fs);
+                        btn.setTextSize(15f * effectiveFs);
                         btn.setText(numpadPersianDigits ? "123" : "۱۲۳");
                         attachSpringTap(btn, () -> {
                             playFeedback(btn, AudioManager.FX_KEYPRESS_STANDARD);
@@ -1653,7 +1753,7 @@ public class IOS27InputMethodService extends InputMethodService {
                     } else {
                         boolean isSymbol = key.equals("-") || key.equals("+") || key.equals(".");
                         btn.setBackgroundResource(isSymbol ? floatBg : pillBg);
-                        btn.setTextSize((isSymbol ? 21f : 23f) * fs);
+                        btn.setTextSize((isSymbol ? 21f : 23f) * effectiveFs);
                         btn.setText(key);
                         btn.setOnTouchListener((v, event) -> {
                             switch (event.getAction()) {
@@ -1684,14 +1784,15 @@ public class IOS27InputMethodService extends InputMethodService {
         }
 
         if (animateTransition) {
+            numpadContainer.animate().cancel();
             numpadContainer.setAlpha(0f);
-            numpadContainer.setTranslationY(dp(8));
-            numpadContainer.setScaleY(0.97f);
+            numpadContainer.setTranslationY(dp(6));
+            numpadContainer.setScaleY(0.98f);
             numpadContainer.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .scaleY(1f)
-                .setDuration(220)
+                .setDuration(190)
                 .setInterpolator(smoothInterpolator)
                 .withLayer()
                 .start();
@@ -1708,17 +1809,32 @@ public class IOS27InputMethodService extends InputMethodService {
 
         float sc = sizeScale();
         float kh = keyHeightScale();
+        float kbWidthFrac = keyboardWidthScale();
         float kw = keyWidthScale();
         float fs = fontScalePref();
-        float combinedKeyH = sc * kh;
-        int scaledKeyHeight = dp(Math.round(44 * combinedKeyH));
+        float combinedKeyH = Math.max(0.65f, Math.min(1.60f, sc * kh));
+        int scaledKeyHeight = dp(Math.round(45 * combinedKeyH));
         int numRowHeight = dp(Math.round(35 * combinedKeyH));
+        int bottomKeyHeight = dp(Math.round(45 * combinedKeyH));
+        float effectiveFontScale = fs * (0.68f + 0.32f * sc) * (0.86f + 0.14f * kbWidthFrac);
+        float iconScale = Math.max(0.75f, Math.min(1.30f, combinedKeyH));
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int kbSidePad = Math.round(screenW * (1.0f - kbWidthFrac) * 0.5f);
 
         rootView.setBackground(makeTrayDrawable(dark));
         int glass = prefs.getGlassIntensity();
         int bgAlpha = Math.round(255 * (0.96f - (glass / 100f) * 0.44f));
         if (rootView.getBackground() != null) {
             rootView.getBackground().mutate().setAlpha(Math.max(115, Math.min(244, bgAlpha)));
+        }
+
+        if (suggestionStrip != null) {
+            ViewGroup.LayoutParams slp = suggestionStrip.getLayoutParams();
+            if (slp != null) {
+                slp.height = dp(Math.round(38 * (0.85f + 0.15f * sc)));
+                suggestionStrip.setLayoutParams(slp);
+            }
+            suggestionStrip.setPadding(kbSidePad + dp(2), 0, kbSidePad + dp(2), 0);
         }
 
         // Top quick settings gear & numpad icons
@@ -1731,86 +1847,92 @@ public class IOS27InputMethodService extends InputMethodService {
         btnQuickNumpad.setImageResource(isNumpadMode ? R.drawable.ic_keyboard : R.drawable.ic_numpad);
         btnQuickNumpad.setColorFilter(isNumpadMode ? Color.WHITE : iconTint);
 
-
-
-        // Scale bottom bar
+        // Scale bottom bar height and horizontal padding symmetrically
+        bottomBar.setPadding(kbSidePad + dp(4), 0, kbSidePad + dp(4), 0);
         for (int i = 0; i < bottomBar.getChildCount(); i++) {
             View child = bottomBar.getChildAt(i);
             ViewGroup.LayoutParams clp = child.getLayoutParams();
-            clp.height = scaledKeyHeight;
+            clp.height = bottomKeyHeight;
             child.setLayoutParams(clp);
         }
 
         boolean bottomBorders = prefs.isBottomRowBordersEnabled();
-        if (bottomBorders) {
-            btnMode.setBackground(makeKeyGlassDrawable(dark, false, true));
-            btnEmoji.setBackground(makeKeyGlassDrawable(dark, false, true));
-            btnLang.setBackground(makeKeyGlassDrawable(dark, false, true));
-        } else {
-            btnMode.setBackgroundResource(floatBg);
-            btnEmoji.setBackgroundResource(floatBg);
-            btnLang.setBackgroundResource(floatBg);
-        }
+        boolean isFa = prefs.getLanguage().equals("fa");
+        boolean isSymMode = !currentMode.equals("alpha");
+        Typeface activeTf = getActiveTypeface(isFa);
+        float bottomFontScale = effectiveFontScale;
+
+        btnMode.setBackground(makeBottomKeyDrawable(dark, false, false));
+        btnEmoji.setBackground(makeBottomKeyDrawable(dark, false, false));
+        btnLang.setBackground(makeBottomKeyDrawable(dark, false, false));
         btnMode.setTextColor(textColor);
         btnEmoji.setColorFilter(iconTint);
         btnLang.setColorFilter(iconTint);
+
+        int padEmoji = Math.max(dp(4), Math.round(dp(9) * iconScale));
+        int padLang = Math.max(dp(4), Math.round(dp(7) * iconScale));
+        int padZwnj = Math.max(dp(4), Math.round(dp(9) * iconScale));
+        btnEmoji.setPadding(padEmoji, padEmoji, padEmoji, padEmoji);
+        btnLang.setPadding(padLang, padLang, padLang, padLang);
+        btnZwnj.setPadding(padZwnj, padZwnj, padZwnj, padZwnj);
 
         for (int i = 0; i < bottomBar.getChildCount(); i++) {
             View child = bottomBar.getChildAt(i);
             if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) child.getLayoutParams();
-                int m = bottomBorders ? dp(2) : (child.getId() == R.id.btnSpace ? dp(2) : dp(1));
+                int m = bottomBorders ? dp(2.5f) : (child.getId() == R.id.btnSpace ? dp(2.5f) : dp(1.5f));
                 blp.leftMargin = m;
                 blp.rightMargin = m;
                 child.setLayoutParams(blp);
             }
         }
 
-        boolean isFa = prefs.getLanguage().equals("fa");
-        Typeface activeTf = getActiveTypeface(isFa);
-        float bottomFontScale = fs;
-
         btnMode.setTypeface(activeTf);
-        btnMode.setTextSize(14.5f * bottomFontScale);
+        btnMode.setTextSize(14.0f * bottomFontScale);
         String layoutStyle = prefs.getLayoutStyle();
-        btnSpace.setBackground(makeKeyGlassDrawable(dark, true, false));
+        btnSpace.setBackground(makeBottomKeyDrawable(dark, true, false));
         btnSpace.setTextColor(textColor);
         btnSpace.setTypeface(activeTf);
         btnSpace.setTextSize(14f * bottomFontScale);
 
-        btnZwnj.setVisibility(isFa ? View.VISIBLE : View.GONE);
-        btnZwnj.setBackground(makeKeyGlassDrawable(dark, false, true));
+        btnEmoji.setVisibility(isSymMode ? View.GONE : View.VISIBLE);
+        btnLang.setVisibility(isSymMode ? View.GONE : View.VISIBLE);
+        btnZwnj.setVisibility(!isSymMode && isFa ? View.VISIBLE : View.GONE);
+        btnZwnj.setBackground(makeBottomKeyDrawable(dark, false, false));
         btnZwnj.setColorFilter(iconTint);
 
-        if (bottomBorders) {
-            btnPeriod.setBackground(makeKeyGlassDrawable(dark, false, false));
-        } else {
-            btnPeriod.setBackgroundResource(floatBg);
+        if (btnComma != null) {
+            btnComma.setVisibility(isSymMode ? View.VISIBLE : View.GONE);
+            btnComma.setBackground(makeBottomKeyDrawable(dark, false, false));
+            btnComma.setTextColor(textColor);
+            btnComma.setTypeface(activeTf);
+            btnComma.setText(isFa ? "،" : ",");
+            btnComma.setTextSize(20f * bottomFontScale);
         }
+        if (btnNumpadBottom != null) {
+            btnNumpadBottom.setVisibility(isSymMode ? View.VISIBLE : View.GONE);
+            btnNumpadBottom.setBackground(makeBottomKeyDrawable(dark, false, false));
+            btnNumpadBottom.setTextColor(textColor);
+            btnNumpadBottom.setTypeface(activeTf);
+            btnNumpadBottom.setText(isFa ? "۱۲\n۳۴" : "12\n34");
+            btnNumpadBottom.setTextSize(10.5f * bottomFontScale);
+        }
+
+        btnPeriod.setBackground(makeBottomKeyDrawable(dark, false, false));
         btnPeriod.setTextColor(textColor);
         btnPeriod.setTypeface(activeTf);
-        btnPeriod.setTextSize(24f * bottomFontScale);
+        btnPeriod.setTextSize(22f * bottomFontScale);
 
-        if ("gboard".equals(layoutStyle)) {
-            btnReturn.setBackground(makeAccentDrawable(18f));
-            tvReturnLabel.setTextColor(Color.WHITE);
-            ivReturnIcon.setColorFilter(Color.WHITE);
-        } else if (bottomBorders || "samsung".equals(layoutStyle) || "sony".equals(layoutStyle)) {
-            btnReturn.setBackground(makeKeyGlassDrawable(dark, false, true));
-            tvReturnLabel.setTextColor(textColor);
-            ivReturnIcon.setColorFilter(iconTint);
-        } else {
-            btnReturn.setBackgroundResource(floatBg);
-            tvReturnLabel.setTextColor(textColor);
-            ivReturnIcon.setColorFilter(iconTint);
-        }
+        btnReturn.setBackground(makeBottomKeyDrawable(dark, false, true));
+        tvReturnLabel.setTextColor(Color.WHITE);
+        ivReturnIcon.setColorFilter(Color.WHITE);
         tvReturnLabel.setVisibility(View.GONE);
         updateVoiceButtonUI();
 
         tvClipboardLabel.setTypeface(activeTf);
 
-        btnMode.setText(currentMode.equals("alpha") ? (isFa ? "۱۲۳" : "A/a") : (isFa ? "ابپ" : "ABC"));
-        btnSpace.setText(isFa ? "فاصله" : "space");
+        btnMode.setText(currentMode.equals("alpha") ? (isFa ? "۱۲۳" : "?123") : (isFa ? "ابپ" : "ABC"));
+        btnSpace.setText(isFa ? "فاصله" : "English");
 
         if (isSettingsOpen) {
             suggestionStrip.setVisibility(View.VISIBLE);
@@ -1824,10 +1946,11 @@ public class IOS27InputMethodService extends InputMethodService {
             if (settingsPanel != null) {
                 settingsPanel.setVisibility(View.VISIBLE);
                 if (animateTransition) {
+                    settingsPanel.animate().cancel();
                     settingsPanel.setAlpha(0f);
-                    settingsPanel.setTranslationY(dp(10));
-                    settingsPanel.setScaleY(0.97f);
-                    settingsPanel.animate().alpha(1f).translationY(0f).scaleY(1f).setDuration(220).setInterpolator(smoothInterpolator).withLayer().start();
+                    settingsPanel.setTranslationY(dp(8));
+                    settingsPanel.setScaleY(0.98f);
+                    settingsPanel.animate().alpha(1f).translationY(0f).scaleY(1f).setDuration(190).setInterpolator(smoothInterpolator).withLayer().start();
                 }
             }
             return;
@@ -1857,10 +1980,11 @@ public class IOS27InputMethodService extends InputMethodService {
             bottomBar.setVisibility(View.GONE);
             emojiPanel.setVisibility(View.VISIBLE);
             if (animateTransition) {
+                emojiPanel.animate().cancel();
                 emojiPanel.setAlpha(0f);
-                emojiPanel.setTranslationY(dp(10));
-                emojiPanel.setScaleY(0.97f);
-                emojiPanel.animate().alpha(1f).translationY(0f).scaleY(1f).setDuration(230).setInterpolator(smoothInterpolator).withLayer().start();
+                emojiPanel.setTranslationY(dp(8));
+                emojiPanel.setScaleY(0.98f);
+                emojiPanel.animate().alpha(1f).translationY(0f).scaleY(1f).setDuration(190).setInterpolator(smoothInterpolator).withLayer().start();
             }
             return;
         } else {
@@ -1885,13 +2009,13 @@ public class IOS27InputMethodService extends InputMethodService {
         float rawGapH = 2.6f + (1.0f - kw) * 9.5f;
         int marginH = dp(Math.max(0.4f, rawGapH * layoutGapFactor));
         int sideInset = kw < 1.0f ? dp((1.0f - kw) * 64f) : dp(Math.max(0f, (1.12f - kw) * 14f));
-        rowsContainer.setPadding(sideInset, 0, sideInset, 0);
-        int marginV = dp(Math.max(1.2f, 3.2f * sc * ("sony".equals(layoutStyle) ? 0.78f : 1.0f)));
+        rowsContainer.setPadding(kbSidePad + sideInset, 0, kbSidePad + sideInset, 0);
+        int marginV = dp(Math.max(1.5f, 3.0f * combinedKeyH * ("sony".equals(layoutStyle) ? 0.78f : 1.0f)));
         if (swipeOverlay != null) {
             swipeOverlay.setSwipeEnabled(prefs.isSwipeEnabled() && currentMode.equals("alpha"));
             swipeOverlay.setTrailColor(getAccentColor());
         }
-        float fontScale = fs;
+        float fontScale = effectiveFontScale;
 
         // 1. Dedicated Number Row (if enabled and in alpha mode)
         if (prefs.isNumberRowEnabled() && currentMode.equals("alpha")) {
@@ -2008,8 +2132,10 @@ public class IOS27InputMethodService extends InputMethodService {
 
             for (final String raw : row) {
                 float weight = 1f;
-                if (raw.equals("SHIFT") || raw.equals("BACKSPACE") || raw.equals("SYM") || raw.equals("NUM")) {
-                    weight = 1.45f;
+                if (raw.equals("SYM") || raw.equals("NUM")) {
+                    weight = 1.35f;
+                } else if (raw.equals("SHIFT") || raw.equals("BACKSPACE")) {
+                    weight = isSymMode ? 1.35f : 1.45f;
                 } else if (raw.equals("ZWNJ")) {
                     weight = 1.35f;
                 }
@@ -2024,7 +2150,7 @@ public class IOS27InputMethodService extends InputMethodService {
                     if (!"ios".equals(layoutStyle)) {
                         btn.setBackground(makeKeyGlassDrawable(dark, false, true));
                     }
-                    int shiftPad = dp(7);
+                    int shiftPad = Math.max(dp(4), Math.round(dp(7) * iconScale));
                     btn.setPadding(shiftPad, shiftPad, shiftPad, shiftPad);
                     btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     int resId = isCaps ? R.drawable.ic_capslock : (isShift ? R.drawable.ic_shift_fill : R.drawable.ic_shift);
@@ -2046,7 +2172,9 @@ public class IOS27InputMethodService extends InputMethodService {
                 } else if (raw.equals("BACKSPACE")) {
                     // Borderless floating Backspace SVG icon (like 2212.jpg!)
                     ImageButton btn = createIconKey(lp, floatBg);
-                    if (!"ios".equals(layoutStyle)) btn.setBackground(makeKeyGlassDrawable(dark, false, true));
+                    if (isSymMode || !"ios".equals(layoutStyle)) btn.setBackground(makeBottomKeyDrawable(dark, false, false));
+                    int bsPad = Math.max(dp(5), Math.round(dp(8) * iconScale));
+                    btn.setPadding(bsPad, bsPad, bsPad, bsPad);
                     btn.setImageResource(R.drawable.ic_backspace);
                     btn.setColorFilter(iconTint);
                     attachBackspaceTouch(btn);
@@ -2075,9 +2203,9 @@ public class IOS27InputMethodService extends InputMethodService {
                     btn.setLayoutParams(lp);
 
                     if (raw.equals("SYM") || raw.equals("NUM")) {
-                        btn.setBackgroundResource(floatBg);
+                        btn.setBackground(makeBottomKeyDrawable(dark, false, false));
                         btn.setTextSize(13.5f * fontScale);
-                        btn.setText(raw.equals("SYM") ? "#+=" : (isFa ? "۱۲۳" : "123"));
+                        btn.setText(raw.equals("SYM") ? "=\\<" : (isFa ? "۱۲۳" : "?123"));
                         attachSpringTap(btn, () -> {
                             playFeedback(btn, AudioManager.FX_KEYPRESS_STANDARD);
                             currentMode = raw.equals("SYM") ? "sym" : "num";
@@ -2179,14 +2307,15 @@ public class IOS27InputMethodService extends InputMethodService {
         }
 
         if (animateTransition) {
-            rowsContainer.setAlpha(0f);
-            rowsContainer.setTranslationY(dp(6));
-            rowsContainer.setScaleY(0.98f);
+            rowsContainer.animate().cancel();
+            rowsContainer.setAlpha(0.35f);
+            rowsContainer.setTranslationY(dp(4));
+            rowsContainer.setScaleY(0.985f);
             rowsContainer.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .scaleY(1f)
-                .setDuration(210)
+                .setDuration(145)
                 .setInterpolator(smoothInterpolator)
                 .withLayer()
                 .start();
