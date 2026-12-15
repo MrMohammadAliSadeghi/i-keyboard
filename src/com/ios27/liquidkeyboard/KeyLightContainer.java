@@ -115,7 +115,7 @@ public class KeyLightContainer extends LinearLayout {
         b.type = effectType;
         b.seed = (float) (Math.random() * Math.PI * 2.0);
         b.underOnly = underOnly;
-        if (activeBursts.size() >= 12) activeBursts.remove(0);
+        if (activeBursts.size() > 14) activeBursts.remove(0);
         activeBursts.add(b);
         postInvalidateOnAnimation();
     }
@@ -175,7 +175,7 @@ public class KeyLightContainer extends LinearLayout {
     private void drawBackgroundLayer(Canvas canvas, LightBurst lb, float p) {
         float ease = 1f - (1f - p) * (1f - p);
         float ease3 = 1f - (1f - p) * (1f - p) * (1f - p);
-        float fade = (1f - p) * (1f - p * 0.35f);
+        float fade = (1f - p) * (1f - p * 0.25f);
         int cr = Color.red(lb.color), cg = Color.green(lb.color), cb = Color.blue(lb.color);
         int br = Math.min(255, cr + 90), bg = Math.min(255, cg + 90), bb = Math.min(255, cb + 90);
 
@@ -207,7 +207,7 @@ public class KeyLightContainer extends LinearLayout {
             fxPaint.setColor(Color.argb(Math.round(155 * fade), 255, 80, 210));
             canvas.drawCircle(lb.x, lb.y, rad * 0.94f, fxPaint);
         } else if ("glow".equals(lb.type)) {
-            float rad = dp(30f) + dp(44f) * ease3;
+            float rad = dp(30f) + dp(44f) * ease;
             fxPaint.setStyle(Paint.Style.FILL);
             fxPaint.setShader(new RadialGradient(
                     lb.x, lb.y, Math.max(1f, rad),
