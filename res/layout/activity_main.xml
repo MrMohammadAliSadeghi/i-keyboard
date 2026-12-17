@@ -314,46 +314,6 @@
 
                 <View android:id="@+id/hDiv3" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginStart="60dp" android:layout_marginEnd="14dp" android:background="#20FFFFFF" />
 
-                <!-- Row: Liquid Glass Studio -->
-                <LinearLayout
-                    android:id="@+id/rowNavLiquidGlass"
-                    android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp">
-
-                    <FrameLayout android:id="@+id/iconBgLiquidGlass" android:layout_width="34dp" android:layout_height="34dp">
-                        <ImageView android:id="@+id/ivIconLiquidGlass" android:layout_width="19dp" android:layout_height="19dp" android:layout_gravity="center" android:src="@drawable/ic_qs_glass" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:id="@+id/tvNavLiquidGlass"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:text="حالت Liquid Glass"
-                        android:textColor="#FFFFFF"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/tvValLiquidGlass"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="Clear"
-                        android:textColor="#7A8090"
-                        android:textSize="13sp" />
-
-                    <ImageView android:id="@+id/chevNavLiquidGlass" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_chevron_left" />
-                </LinearLayout>
-
-                <View android:id="@+id/hDiv3b" android:layout_width="match_parent" android:layout_height="0.6dp" android:layout_marginStart="60dp" android:layout_marginEnd="14dp" android:background="#20FFFFFF" />
-
                 <!-- Row: Sound & Haptics -->
                 <LinearLayout
                     android:id="@+id/rowNavFeedback"
@@ -721,12 +681,6 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical" />
                     </LinearLayout>
-                </LinearLayout>
-
-                <!-- ===== SUB-PAGE: LIQUID GLASS STUDIO ===== -->
-                <LinearLayout android:id="@+id/pageLiquidGlass" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-                    <LinearLayout android:id="@+id/subCardLiquidGlassPreview" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" android:orientation="vertical" android:padding="12dp" />
-                    <LinearLayout android:id="@+id/subCardLiquidGlass" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp" />
                 </LinearLayout>
 
                 <!-- ===== SUB-PAGE: LAYOUT & SIZING ===== -->

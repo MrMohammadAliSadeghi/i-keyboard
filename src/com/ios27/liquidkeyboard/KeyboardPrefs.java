@@ -84,7 +84,6 @@ public class KeyboardPrefs {
             .putBoolean("lg_frosted_compare", false)
             .putBoolean("lg_touch_glow", true)
             .putBoolean("lg_dynamic_light", true)
-            .putBoolean("lg_settings_ui", true)
             .apply();
     }
 
@@ -123,9 +122,6 @@ public class KeyboardPrefs {
 
     public boolean isLgDynamicLight() { return prefs.getBoolean("lg_dynamic_light", true); }
     public void setLgDynamicLight(boolean v) { prefs.edit().putBoolean("lg_dynamic_light", v).apply(); }
-
-    public boolean isLgSettingsUiEnabled() { return prefs.getBoolean("lg_settings_ui", true); }
-    public void setLgSettingsUiEnabled(boolean v) { prefs.edit().putBoolean("lg_settings_ui", v).apply(); }
 
     public void applyLgPreset(String preset) {
         int op = 18, bl = 5, ref = 38, ed = 90, sat = 175, sh = 42;
@@ -358,7 +354,6 @@ public class KeyboardPrefs {
         putTyped(mapObj, "lg_frosted_compare", "b", isLgFrostedCompare());
         putTyped(mapObj, "lg_touch_glow", "b", isLgTouchGlow());
         putTyped(mapObj, "lg_dynamic_light", "b", isLgDynamicLight());
-        putTyped(mapObj, "lg_settings_ui", "b", isLgSettingsUiEnabled());
         putTyped(mapObj, "layout_style", "s", getLayoutStyle());
         putTyped(mapObj, "font_mode", "s", getFontMode());
         putTyped(mapObj, "font_size", "i", getFontSize());
