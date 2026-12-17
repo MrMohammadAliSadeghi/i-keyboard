@@ -1126,7 +1126,7 @@ public class IOS27InputMethodService extends InputMethodService {
             return sld;
         }
         if (prefs.isLiquidGlassEnabled()) {
-            float radDp = isSpace ? Math.max(11f, getLayoutCornerRadiusDp() + 2f) : (getLayoutCornerRadiusDp() + 2.5f);
+            float radDp = getLayoutCornerRadiusDp() + 2.0f;
             return makeLiquidGlassDrawable(dark, radDp, false, isActionPill && "thick".equals(prefs.getLgPreset()), false);
         }
         String gs = prefs.getGlassStyle();
@@ -3405,7 +3405,7 @@ public class IOS27InputMethodService extends InputMethodService {
                 btn.setTypeface(activeTf);
                 btn.setTextColor(textColor);
                 if (prefs.isLiquidGlassEnabled() && !prefs.isIos27WhiteTheme()) {
-                    btn.setBackground(makeLiquidGlassDrawable(dark, 14f, false, false, false));
+                    btn.setBackground(makeLiquidGlassDrawable(dark, getLayoutCornerRadiusDp() + 2.0f, false, false, false));
                 } else {
                     btn.setBackgroundResource(pillBg);
                 }

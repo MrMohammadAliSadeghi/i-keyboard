@@ -16,13 +16,13 @@ import android.graphics.SweepGradient;
 import android.graphics.drawable.Drawable;
 
 /**
- * Real-time Apple Liquid Glass optical surface renderer for Android:
- * - Zero double-border artifacts: single continuous 1.25dp conic-gradient specular rim
- * - Physical C2 Quintic Smoothstep lensing refraction bevel + prismatic edge caustics
- * - Soft volumetric inner glow + directional light spot (responds to finger/pointer position)
- * - Adaptive drop + ambient shadow depth
- * - Touch-originated internal glow ripple (expands smoothly from exact touch point)
- * - Supports Live Clear / Balanced / Tinted / Thick presets + iOS 7 Frosted comparison mode
+ * Clean, uniform Apple Liquid Glass optical surface renderer for Android:
+ * - Smooth, uniform edge-to-edge translucent glass fill (no hollow centers or inner banding)
+ * - Single razor-thin 1.0dp continuous conic-gradient specular rim (zero double borders)
+ * - Clean top-arc hairline highlight on the keyboard tray (no thick gray frame on sides/bottom)
+ * - Smooth optical lens sheen controlled by Refraction/Lensing (C2 Quintic curve)
+ * - Directional light spot responding to touch/pointer position
+ * - Touch-originated internal glow ripple clipped cleanly to the rounded key
  */
 public class LiquidGlassDrawable extends Drawable {
 
@@ -73,15 +73,14 @@ public class LiquidGlassDrawable extends Drawable {
 
     private final Config cfg;
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint specPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint refractPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint innerGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ripplePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final RectF boundsF = new RectF();
     private final RectF insetF = new RectF();
+    private final RectF arcRect = new RectF();
     private final Path shapePath = new Path();
     private final Path rimPath = new Path();
     private final Matrix shaderMatrix = new Matrix();
@@ -89,13 +88,13 @@ public class LiquidGlassDrawable extends Drawable {
     private boolean pressed = false;
     private float touchXFrac = 0.5f;
     private float touchYFrac = 0.5f;
-    private float rippleProgress = 0f; // 0..1 expanding internal glow
+    private float rippleProgress = 0f;
 
     public LiquidGlassDrawable(Config cfg) {
         this.cfg = cfg;
         rimPaint.setStyle(Paint.Style.STROKE);
-        innerGlowPaint.setStyle(Paint.Style.STROKE);
-        refractPaint.setStyle(Paint.Style.STROKE);
+        rimPaint.setStrokeCap(Paint.Cap.ROUND);
+        rimPaint.setStrokeJoin(Paint.Join.ROUND);
     }
 
     public Config getConfig() {
@@ -152,10 +151,6 @@ public class LiquidGlassDrawable extends Drawable {
         return new float[]{r, r, r, r, r, r, r, r};
     }
 
-    /**
-     * C2 Quintic Smoothstep curve matching the HTML/SVG displacement math:
-     * slope = q^3 * (q * (6q - 15) + 10)
-     */
     public static float quinticSmoothstep(float q) {
         float t = Math.max(0f, Math.min(1f, q));
         return t * t * t * (t * (t * 6f - 15f) + 10f);
@@ -182,128 +177,104 @@ public class LiquidGlassDrawable extends Drawable {
         float edge = cfg.edge;
         float sh = cfg.shadow;
         float appear = cfg.appearFactor;
-        float refNorm = cfg.frostedCompare ? 0f : Math.max(0f, Math.min(1f, (cfg.refractionPx / 70f) * appear));
+        float refNorm = cfg.frostedCompare ? 0f : quinticSmoothstep(Math.max(0f, Math.min(1f, cfg.refractionPx / 70f))) * appear;
 
-        // 1. Subtle Ambient + Drop Shadow (for non-tray keys & floating pills)
-        if (!cfg.topCornersOnly && sh > 0.01f) {
-            float dropAlpha = sh * (cfg.dark ? 0.52f : 0.24f) * (pressed ? 0.45f : 1f);
-            float shY = Math.max(1f, (cfg.thick ? 3.2f : 1.8f) * d * sh);
-            insetF.set(boundsF.left + 0.5f * d, boundsF.top + shY, boundsF.right - 0.5f * d, boundsF.bottom + shY);
+        // 1. Clean Subtle Drop Shadow (only on keys, never on tray)
+        if (!cfg.topCornersOnly && sh > 0.02f) {
+            float dropAlpha = sh * (cfg.dark ? 0.34f : 0.18f) * (pressed ? 0.4f : 1f);
+            float shY = Math.max(1f, (cfg.thick ? 2.0f : 1.25f) * d * sh);
+            insetF.set(boundsF.left + 0.35f * d, boundsF.top + shY, boundsF.right - 0.35f * d, boundsF.bottom + shY);
             shadowPaint.setStyle(Paint.Style.FILL);
             shadowPaint.setColor(Color.argb(clamp255(dropAlpha * 255f), 0, 0, 0));
             canvas.drawRoundRect(insetF, r, r, shadowPaint);
         }
 
-        // Clip interior layers strictly to rounded contour
+        // Clip interior strictly to smooth rounded contour
         int save = canvas.save();
         canvas.clipPath(shapePath);
 
-        // 2. Base Glass Tint Layer (Clear -> Tinted + Thick boost + iOS 7 Frosted boost)
+        // 2. Completely Uniform, Edge-to-Edge Translucent Glass Fill (no hollow center!)
         float effOpacity = cfg.opacity;
-        if (cfg.thick) effOpacity = Math.min(0.95f, effOpacity + 0.08f);
+        if (cfg.thick) effOpacity = Math.min(0.92f, effOpacity + 0.08f);
         if (cfg.frostedCompare) effOpacity = Math.max(effOpacity, 0.34f);
         if (pressed) effOpacity = Math.min(0.96f, effOpacity + (cfg.dark ? 0.16f : 0.12f));
 
-        // Saturation lift gently warms/enriches glass tint when saturate > 1.0
-        float satBoost = Math.max(0f, (cfg.saturate - 1.0f) * 0.14f);
-        int fillR = clamp255(tr + (cfg.dark ? satBoost * 18f : satBoost * 10f));
-        int fillG = clamp255(tg + (cfg.dark ? satBoost * 20f : satBoost * 12f));
-        int fillB = clamp255(tb + (cfg.dark ? satBoost * 28f : satBoost * 16f));
+        float satBoost = Math.max(0f, (cfg.saturate - 1.0f) * 0.12f);
+        int fillR = clamp255(tr + (cfg.dark ? satBoost * 12f : satBoost * 8f));
+        int fillG = clamp255(tg + (cfg.dark ? satBoost * 14f : satBoost * 10f));
+        int fillB = clamp255(tb + (cfg.dark ? satBoost * 20f : satBoost * 14f));
 
-        if (cfg.dark && tr > 220 && tg > 220 && tb > 220 && !cfg.topCornersOnly) {
-            // In dark mode with white tint, keep crisp smoked translucent glass body
-            fillPaint.setShader(new LinearGradient(
-                    boundsF.left, boundsF.top, boundsF.left, boundsF.bottom,
-                    Color.argb(clamp255((effOpacity * 1.18f) * 255f), fillR, fillG, fillB),
-                    Color.argb(clamp255((effOpacity * 0.78f) * 255f), fillR, fillG, fillB),
-                    Shader.TileMode.CLAMP));
-        } else if (cfg.dark && cfg.topCornersOnly) {
-            // Smoked dark glass tray base tinted with user's chosen tint & opacity
-            int baseR = clamp255(14 + tr * 0.08f);
-            int baseG = clamp255(16 + tg * 0.09f);
-            int baseB = clamp255(22 + tb * 0.11f);
-            float trayAlpha = Math.max(0.32f, Math.min(0.94f, 0.44f + effOpacity * 0.56f));
-            fillPaint.setShader(new LinearGradient(
-                    boundsF.left, boundsF.top, boundsF.left, boundsF.bottom,
-                    Color.argb(clamp255(trayAlpha * 0.92f * 255f), baseR, baseG, baseB),
-                    Color.argb(clamp255(trayAlpha * 255f), Math.max(4, baseR - 6), Math.max(4, baseG - 6), Math.max(8, baseB - 6)),
-                    Shader.TileMode.CLAMP));
+        if (cfg.topCornersOnly) {
+            // Smooth uniform keyboard tray surface
+            if (cfg.dark) {
+                int baseR = clamp255(16 + tr * 0.06f);
+                int baseG = clamp255(18 + tg * 0.07f);
+                int baseB = clamp255(23 + tb * 0.09f);
+                float trayAlpha = Math.max(0.36f, Math.min(0.92f, 0.48f + effOpacity * 0.50f));
+                fillPaint.setShader(new LinearGradient(
+                        boundsF.left, boundsF.top, boundsF.left, boundsF.bottom,
+                        Color.argb(clamp255(trayAlpha * 0.94f * 255f), baseR, baseG, baseB),
+                        Color.argb(clamp255(trayAlpha * 255f), Math.max(8, baseR - 5), Math.max(9, baseG - 5), Math.max(12, baseB - 5)),
+                        Shader.TileMode.CLAMP));
+            } else {
+                int baseR = clamp255(222 + (tr - 222) * 0.45f);
+                int baseG = clamp255(226 + (tg - 226) * 0.45f);
+                int baseB = clamp255(234 + (tb - 234) * 0.45f);
+                float trayAlpha = Math.max(0.45f, Math.min(0.94f, 0.58f + effOpacity * 0.40f));
+                fillPaint.setShader(new LinearGradient(
+                        boundsF.left, boundsF.top, boundsF.left, boundsF.bottom,
+                        Color.argb(clamp255(trayAlpha * 255f), baseR, baseG, baseB),
+                        Color.argb(clamp255(trayAlpha * 255f), Math.max(195, baseR - 8), Math.max(200, baseG - 8), Math.max(208, baseB - 8)),
+                        Shader.TileMode.CLAMP));
+            }
         } else {
-            fillPaint.setShader(null);
-            fillPaint.setColor(Color.argb(clamp255(effOpacity * 255f), fillR, fillG, fillB));
+            // Smooth, uniform, consistent key glass fill across the ENTIRE key face
+            float topA = Math.min(0.95f, effOpacity * (cfg.dark ? 1.08f : 1.04f));
+            float botA = Math.max(0.04f, effOpacity * (cfg.dark ? 0.92f : 0.96f));
+            fillPaint.setShader(new LinearGradient(
+                    boundsF.left, boundsF.top, boundsF.left, boundsF.bottom,
+                    Color.argb(clamp255(topA * 255f), fillR, fillG, fillB),
+                    Color.argb(clamp255(botA * 255f), fillR, fillG, fillB),
+                    Shader.TileMode.CLAMP));
         }
         canvas.drawRect(boundsF, fillPaint);
         fillPaint.setShader(null);
 
-        // 3. Directional Specular Light Spot (radial-gradient at --light-x / --light-y)
+        // 3. Seamless Smooth Lens Sheen (driven by Refraction — ZERO inner rings or hard bands!)
+        if (!cfg.frostedCompare && refNorm > 0.01f && !cfg.topCornersOnly) {
+            float glossTop = refNorm * (cfg.dark ? 0.14f : 0.22f);
+            float glossBot = refNorm * (cfg.dark ? 0.06f : 0.10f);
+            sheenPaint.setShader(new LinearGradient(
+                    boundsF.left, boundsF.top, boundsF.right, boundsF.bottom,
+                    new int[]{
+                            Color.argb(clamp255(glossTop * 255f), 236, 248, 255),
+                            Color.TRANSPARENT,
+                            Color.argb(clamp255(glossBot * 255f), 245, 238, 255)
+                    },
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(boundsF, sheenPaint);
+            sheenPaint.setShader(null);
+        }
+
+        // 4. Ultra-Soft Directional Specular Spot (smooth radial falloff, zero seam)
         if (!cfg.frostedCompare && edge > 0.02f) {
             float lx = boundsF.left + w * cfg.lightXFrac;
             float ly = boundsF.top + h * cfg.lightYFrac;
-            float spotR = Math.max(w, h) * (cfg.thick ? 0.72f : 0.64f);
-            float spotAlpha = edge * (cfg.thick ? 0.24f : 0.18f) * (cfg.dark ? 1.0f : 0.85f) * appear;
-            specPaint.setShader(new RadialGradient(
+            float spotR = Math.max(w, h) * (cfg.topCornersOnly ? 0.65f : 0.85f);
+            float spotAlpha = edge * (cfg.topCornersOnly ? 0.07f : 0.12f) * appear;
+            sheenPaint.setShader(new RadialGradient(
                     lx, ly, Math.max(1f, spotR),
                     new int[]{
                             Color.argb(clamp255(spotAlpha * 255f), 255, 255, 255),
-                            Color.argb(clamp255(spotAlpha * 0.35f * 255f), 220, 240, 255),
                             Color.TRANSPARENT
                     },
-                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(boundsF, specPaint);
-            specPaint.setShader(null);
+                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(boundsF, sheenPaint);
+            sheenPaint.setShader(null);
         }
 
-        // 4. Physical C2 Quintic Lensing Refraction Bevel & Prismatic Dispersion (when refraction > 0)
-        if (refNorm > 0.01f) {
-            float bezelW = Math.min(Math.min(w, h) * 0.28f, (4.5f + refNorm * 9.5f) * d);
-            // Multi-band Quintic smoothstep caustic refraction ring just inside the lens rim
-            float satFactor = Math.max(0.6f, Math.min(1.6f, cfg.saturate));
-            int steps = 3;
-            for (int i = 0; i < steps; i++) {
-                float q = 1f - (i + 0.5f) / (float) steps;
-                float slope = quinticSmoothstep(q);
-                float inset = (i + 0.6f) * (bezelW / steps);
-                insetF.set(boundsF.left + inset, boundsF.top + inset, boundsF.right - inset, boundsF.bottom - inset);
-                if (insetF.width() <= 2f || insetF.height() <= 2f) break;
-
-                float bandAlpha = refNorm * slope * (cfg.dark ? 0.22f : 0.18f) * satFactor;
-                // Subtle prismatic dispersion: cool cyan-white top-left, warm violet-white bottom-right
-                int cTop = (i == 0)
-                        ? Color.argb(clamp255(bandAlpha * 255f), 215, 244, 255)
-                        : Color.argb(clamp255(bandAlpha * 0.82f * 255f), 255, 255, 255);
-                int cBot = (i == 0)
-                        ? Color.argb(clamp255(bandAlpha * 0.88f * 255f), 236, 224, 255)
-                        : Color.argb(clamp255(bandAlpha * 0.55f * 255f), 255, 255, 255);
-
-                refractPaint.setStrokeWidth(Math.max(1f, bezelW / steps));
-                refractPaint.setShader(new LinearGradient(
-                        boundsF.left, boundsF.top, boundsF.right, boundsF.bottom,
-                        new int[]{cTop, Color.TRANSPARENT, cBot},
-                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-
-                float innerR = Math.max(0f, r - inset);
-                rimPath.reset();
-                rimPath.addRoundRect(insetF, buildRadii(innerR), Path.Direction.CW);
-                canvas.drawPath(rimPath, refractPaint);
-            }
-            refractPaint.setShader(null);
-        }
-
-        // 5. Soft Volumetric Inner Glow (no hard 1px double line!)
-        if (edge > 0.02f) {
-            float glowW = Math.min(Math.min(w, h) * 0.22f, (cfg.thick ? 9f : 6.5f) * d);
-            float glowAlpha = edge * (cfg.dark ? 0.13f : 0.22f);
-            innerGlowPaint.setStrokeWidth(glowW);
-            innerGlowPaint.setColor(Color.argb(clamp255(glowAlpha * 255f), 255, 255, 255));
-            insetF.set(boundsF.left + glowW * 0.35f, boundsF.top + glowW * 0.35f,
-                    boundsF.right - glowW * 0.35f, boundsF.bottom - glowW * 0.35f);
-            rimPath.reset();
-            rimPath.addRoundRect(insetF, buildRadii(Math.max(0f, r - glowW * 0.35f)), Path.Direction.CW);
-            canvas.drawPath(rimPath, innerGlowPaint);
-        }
-
-        // 6. Touch Internal Glow Ripple (expands from exact finger touch coordinates)
-        if (rippleProgress > 0.01f || pressed) {
+        // 5. Touch Internal Glow Ripple (clean radial glow from exact finger touch point)
+        if (!cfg.topCornersOnly && (rippleProgress > 0.01f || pressed)) {
             float rp = pressed ? Math.max(0.55f, rippleProgress) : rippleProgress;
             float rx = boundsF.left + w * touchXFrac;
             float ry = boundsF.top + h * touchYFrac;
@@ -313,34 +284,65 @@ public class LiquidGlassDrawable extends Drawable {
             ripplePaint.setShader(new RadialGradient(
                     rx, ry, curRad,
                     new int[]{
-                            Color.argb(clamp255(0.68f * fade * 255f), 255, 255, 255),
-                            Color.argb(clamp255(0.24f * fade * 255f), 255, 255, 255),
+                            Color.argb(clamp255(0.56f * fade * 255f), 255, 255, 255),
+                            Color.argb(clamp255(0.18f * fade * 255f), 255, 255, 255),
                             Color.TRANSPARENT
                     },
-                    new float[]{0f, 0.34f, 0.72f}, Shader.TileMode.CLAMP));
+                    new float[]{0f, 0.36f, 0.78f}, Shader.TileMode.CLAMP));
             canvas.drawRect(boundsF, ripplePaint);
             ripplePaint.setShader(null);
         }
 
         canvas.restoreToCount(save);
 
-        // 7. Single Continuous 1.25dp Conic-Gradient Specular Rim (NO double border!)
-        float rimStroke = Math.max(1f, 1.25f * d);
+        // 6. Single Razor-Thin 1.0dp Specular Rim (NO inner rings, NO double line!)
+        float rimStroke = Math.max(1f, 1.0f * d);
         float halfStroke = rimStroke * 0.5f;
+        rimPaint.setStrokeWidth(rimStroke);
+
+        if (cfg.topCornersOnly) {
+            // Tray edge: ONLY a clean, delicate specular hairline along the rounded top edge (open at sides & bottom!)
+            if (edge > 0.01f || cfg.frostedCompare) {
+                float topR = Math.max(0f, r - halfStroke);
+                float left = boundsF.left + halfStroke;
+                float top = boundsF.top + halfStroke;
+                float right = boundsF.right - halfStroke;
+
+                rimPath.reset();
+                rimPath.moveTo(left, top + topR);
+                arcRect.set(left, top, left + topR * 2f, top + topR * 2f);
+                rimPath.arcTo(arcRect, 180f, 90f, false);
+                rimPath.lineTo(right - topR, top);
+                arcRect.set(right - topR * 2f, top, right, top + topR * 2f);
+                rimPath.arcTo(arcRect, 270f, 90f, false);
+
+                float topAlpha = cfg.frostedCompare ? 0.24f : (edge * (cfg.dark ? 0.42f : 0.72f) * appear);
+                int cMid = Color.argb(clamp255(topAlpha * 255f), 255, 255, 255);
+                int cEnd = Color.argb(clamp255(topAlpha * 0.22f * 255f), 255, 255, 255);
+                rimPaint.setShader(new LinearGradient(
+                        left, top, right, top,
+                        new int[]{cEnd, cMid, cMid, cEnd},
+                        new float[]{0f, 0.16f, 0.84f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawPath(rimPath, rimPaint);
+                rimPaint.setShader(null);
+            }
+            return;
+        }
+
+        // Key edge: single crisp continuous 1.0dp conic-gradient specular rim
         insetF.set(boundsF.left + halfStroke, boundsF.top + halfStroke,
                 boundsF.right - halfStroke, boundsF.bottom - halfStroke);
         rimPath.reset();
         rimPath.addRoundRect(insetF, buildRadii(Math.max(0f, r - halfStroke)), Path.Direction.CW);
-        rimPaint.setStrokeWidth(rimStroke);
 
         if (cfg.frostedCompare) {
             rimPaint.setShader(null);
-            rimPaint.setColor(cfg.dark ? Color.argb(72, 255, 255, 255) : Color.argb(90, 255, 255, 255));
+            rimPaint.setColor(cfg.dark ? Color.argb(56, 255, 255, 255) : Color.argb(72, 255, 255, 255));
             canvas.drawPath(rimPath, rimPaint);
         } else if (edge > 0.01f) {
-            int hiA = clamp255(edge * (cfg.dark ? 0.78f : 0.94f) * appear * 255f);
-            int midA = clamp255(edge * (cfg.dark ? 0.20f : 0.26f) * appear * 255f);
-            int loA = clamp255(edge * (cfg.dark ? 0.10f : 0.14f) * appear * 255f);
+            int hiA = clamp255(edge * (cfg.dark ? 0.56f : 0.82f) * appear * 255f);
+            int midA = clamp255(edge * (cfg.dark ? 0.16f : 0.22f) * appear * 255f);
+            int loA = clamp255(edge * (cfg.dark ? 0.08f : 0.12f) * appear * 255f);
 
             int cHi = Color.argb(hiA, 255, 255, 255);
             int cMid = cfg.dark ? Color.argb(midA, 235, 244, 255) : Color.argb(midA, 255, 255, 255);
