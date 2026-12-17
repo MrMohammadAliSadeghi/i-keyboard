@@ -13,14 +13,19 @@ public class KeyboardPrefs {
     public String getThemeMode() { return prefs.getString("theme_mode", "auto"); }
     public void setThemeMode(String v) { prefs.edit().putString("theme_mode", v).apply(); }
 
+    private static volatile Boolean appDarkOverride = null;
+    public static void setAppDarkOverride(Boolean dark) { appDarkOverride = dark; }
+
     public boolean isEffectiveDark(Context ctx) {
         String mode = getThemeMode();
         if ("dark".equals(mode)) return true;
-        if ("light".equals(mode)) return false;
+        if ("light".equals(mode) || "ios272".equals(mode) || "ios273".equals(mode)) return false;
+        if (appDarkOverride != null && ctx instanceof android.inputmethodservice.InputMethodService) return appDarkOverride;
         int nightMask = ctx.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
         return nightMask == android.content.res.Configuration.UI_MODE_NIGHT_YES;
     }
 
+    public boolean isIos27WhiteTheme() { String m = getThemeMode(); return "ios272".equals(m) || "ios273".equals(m); }
     public String getColorTheme() { return prefs.getString("color_theme", "default"); }
     public void setColorTheme(String v) { prefs.edit().putString("color_theme", v).apply(); }
 
@@ -44,8 +49,87 @@ public class KeyboardPrefs {
 
     public int getGlassIntensity() { return prefs.getInt("glass_intensity", 78); }
     public void setGlassIntensity(int v) {
-        int clamped = Math.max(30, Math.min(100, v));
-        prefs.edit().putInt("glass_intensity", clamped).apply();
+        int clamped = Math.max(0, Math.min(100, v));
+        prefs.edit().putInt("glass_intensity", clamped).putInt("blur_amount", clamped).apply();
+    }
+
+    public int getBlurAmount() { return prefs.getInt("blur_amount", getGlassIntensity()); }
+    public void setBlurAmount(int v) { setGlassIntensity(v); }
+
+    public int getGlassTint() { return prefs.getInt("glass_tint", 50); }
+    public void setGlassTint(int v) {
+        prefs.edit().putInt("glass_tint", Math.max(0, Math.min(100, v))).apply();
+    }
+
+    public int getSurfaceBrightness() { return prefs.getInt("surface_brightness", 50); }
+    public void setSurfaceBrightness(int v) {
+        prefs.edit().putInt("surface_brightness", Math.max(0, Math.min(100, v))).apply();
+    }
+
+    public void resetGlassSurfaceDefaults() {
+        prefs.edit()
+            .putInt("glass_intensity", 78)
+            .putInt("blur_amount", 78)
+            .putInt("glass_tint", 50)
+            .putInt("surface_brightness", 50)
+            .apply();
+    }
+
+    public static final String[] ALL_WRITING_LANGS = {
+        "fa", "en", "ar", "tr", "ku", "ur",
+        "de", "fr", "es", "it", "pt", "ru", "uk",
+        "nl", "pl", "sv", "no", "da", "fi", "cs", "ro", "hu",
+        "el", "he", "hi", "ko", "id", "vi", "ka", "hy"
+    };
+
+    public java.util.List<String> getEnabledLanguages() {
+        String raw = prefs.getString("enabled_writing_langs", "fa,en");
+        java.util.List<String> list = new java.util.ArrayList<>();
+        if (raw != null && !raw.isEmpty()) {
+            for (String p : raw.split(",")) {
+                String code = p.trim();
+                if (!code.isEmpty() && !list.contains(code)) list.add(code);
+            }
+        }
+        if (list.isEmpty()) { list.add("fa"); list.add("en"); }
+        return list;
+    }
+
+    public boolean isLanguageEnabled(String code) {
+        return getEnabledLanguages().contains(code);
+    }
+
+    public boolean setLanguageEnabled(String code, boolean enabled) {
+        java.util.List<String> list = getEnabledLanguages();
+        if (enabled) {
+            if (!list.contains(code)) {
+                java.util.List<String> ordered = new java.util.ArrayList<>();
+                for (String c : ALL_WRITING_LANGS) {
+                    if (c.equals(code) || list.contains(c)) ordered.add(c);
+                }
+                list = ordered;
+            }
+        } else {
+            if (list.size() <= 1 && list.contains(code)) return false;
+            list.remove(code);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(",");
+            sb.append(list.get(i));
+        }
+        prefs.edit().putString("enabled_writing_langs", sb.toString()).apply();
+        if (!list.contains(getLanguage()) && !list.isEmpty()) {
+            setLanguage(list.get(0));
+        }
+        return true;
+    }
+
+    public String getNextLanguage(String current) {
+        java.util.List<String> list = getEnabledLanguages();
+        if (list.size() <= 1) return list.isEmpty() ? "fa" : list.get(0);
+        int idx = list.indexOf(current);
+        return list.get((idx + 1) % list.size());
     }
 
     public int getKeyboardSize() { return prefs.getInt("keyboard_size", 100); }
@@ -84,78 +168,248 @@ public class KeyboardPrefs {
     public boolean isTopBarEnabled() { return prefs.getBoolean("show_top_bar", false); }
     public boolean isBottomRowBordersEnabled() { return prefs.getBoolean("bottom_row_borders", false); }
     public void setBottomRowBordersEnabled(boolean v) { prefs.edit().putBoolean("bottom_row_borders", v).apply(); }
+    public boolean isColoredReturnEnabled() { return prefs.getBoolean("colored_return_key", true); }
+    public void setColoredReturnEnabled(boolean v) { prefs.edit().putBoolean("colored_return_key", v).apply(); }
     public String getUiLanguage() { return prefs.getString("ui_language", "fa"); }
     public void setUiLanguage(String lang) { prefs.edit().putString("ui_language", lang).apply(); }
+    public int getSoundVolume() { return prefs.getInt("sound_volume", 90); }
+    public void setSoundVolume(int v) { prefs.edit().putInt("sound_volume", Math.max(0, Math.min(100, v))).apply(); }
     public int getHapticStrength() { return prefs.getInt("haptic_strength", 55); }
     public void setHapticStrength(int v) { prefs.edit().putInt("haptic_strength", Math.max(10, Math.min(100, v))).apply(); }
-    public String getTouchEffect() { return prefs.getString("touch_effect", "ripple"); }
+    public String getTouchEffect() {
+        String fx = prefs.getString("touch_effect", "ripple");
+        if ("shatter".equals(fx) || "laser".equals(fx)
+                || "rainbow".equals(fx) || "starburst".equals(fx) || "ice".equals(fx)) {
+            return "ripple";
+        }
+        return fx;
+    }
     public void setTouchEffect(String v) { prefs.edit().putString("touch_effect", v).apply(); }
     public String getLightEffectLayer() { return prefs.getString("light_effect_layer", "over"); }
     public void setLightEffectLayer(String v) { prefs.edit().putString("light_effect_layer", v).apply(); }
 
+    public java.util.List<String> getPinnedQuickSettings() {
+        String raw = prefs.getString("pinned_quick_settings", "clipboard,theme");
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (raw != null && !raw.trim().isEmpty()) {
+            for (String p : raw.split(",")) {
+                String k = p.trim();
+                if (!k.isEmpty() && !out.contains(k)) out.add(k);
+            }
+        }
+        return out;
+    }
+
+    public boolean isQuickSettingPinned(String id) {
+        return getPinnedQuickSettings().contains(id);
+    }
+
+    public void togglePinnedQuickSetting(String id) {
+        if (id == null || id.isEmpty()) return;
+        java.util.List<String> list = getPinnedQuickSettings();
+        if (list.contains(id)) {
+            list.remove(id);
+        } else {
+            list.add(0, id);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(list.get(i));
+        }
+        prefs.edit().putString("pinned_quick_settings", sb.toString()).apply();
+    }
+
+    public boolean hasCustomBg() { return prefs.getBoolean("custom_bg_enabled", false); }
+    public void setHasCustomBg(boolean v) { prefs.edit().putBoolean("custom_bg_enabled", v).apply(); }
+    public int getCustomBgDim() { return prefs.getInt("custom_bg_dim", 38); }
+    public void setCustomBgDim(int v) {
+        prefs.edit().putInt("custom_bg_dim", Math.max(0, Math.min(85, v))).apply();
+    }
+    public int getCustomBgVersion() { return prefs.getInt("custom_bg_version", 0); }
+    public void bumpCustomBgVersion() {
+        prefs.edit().putInt("custom_bg_version", getCustomBgVersion() + 1).apply();
+    }
+    public static java.io.File getCustomBgFile(Context ctx) {
+        return new java.io.File(ctx.getApplicationContext().getFilesDir(), "custom_keyboard_bg.jpg");
+    }
+
+    private static void putTyped(org.json.JSONObject mapObj, String key, String type, Object val) throws Exception {
+        org.json.JSONObject item = new org.json.JSONObject();
+        item.put("t", type);
+        item.put("v", val);
+        mapObj.put(key, item);
+    }
+
     public String exportToJson() throws Exception {
+        return exportToJson(null);
+    }
+
+    public String exportToJson(Context ctx) throws Exception {
         org.json.JSONObject root = new org.json.JSONObject();
         root.put("app", "i-keyboard");
-        root.put("version", 32);
+        root.put("version", 65);
         org.json.JSONObject mapObj = new org.json.JSONObject();
+
+        // Always export every effective setting explicitly (never empty even on fresh install!)
+        putTyped(mapObj, "theme_mode", "s", getThemeMode());
+        putTyped(mapObj, "color_theme", "s", getColorTheme());
+        putTyped(mapObj, "dark_mode", "b", isDark());
+        putTyped(mapObj, "autocorrect_enabled", "b", isAutocorrectEnabled());
+        putTyped(mapObj, "show_suggestions", "b", isSuggestionsEnabled());
+        putTyped(mapObj, "swipe_typing", "b", isSwipeEnabled());
+        putTyped(mapObj, "number_row", "b", isNumberRowEnabled());
+        putTyped(mapObj, "show_top_bar", "b", isTopBarEnabled());
+        putTyped(mapObj, "bottom_row_borders", "b", isBottomRowBordersEnabled());
+        putTyped(mapObj, "colored_return_key", "b", isColoredReturnEnabled());
+        putTyped(mapObj, "popup_enabled", "b", isPopupEnabled());
+        putTyped(mapObj, "sound_enabled", "b", isSoundEnabled());
+        putTyped(mapObj, "haptic_enabled", "b", isHapticEnabled());
+        putTyped(mapObj, "glass_intensity", "i", getGlassIntensity());
+        putTyped(mapObj, "blur_amount", "i", getBlurAmount());
+        putTyped(mapObj, "glass_tint", "i", getGlassTint());
+        putTyped(mapObj, "surface_brightness", "i", getSurfaceBrightness());
+        putTyped(mapObj, "glass_style", "s", getGlassStyle());
+        putTyped(mapObj, "layout_style", "s", getLayoutStyle());
+        putTyped(mapObj, "font_mode", "s", getFontMode());
+        putTyped(mapObj, "font_size", "i", getFontSize());
+        putTyped(mapObj, "keyboard_size", "i", getKeyboardSize());
+        putTyped(mapObj, "key_height", "i", getKeyHeight());
+        putTyped(mapObj, "key_width", "i", getKeyWidth());
+        putTyped(mapObj, "sound_volume", "i", getSoundVolume());
+        putTyped(mapObj, "haptic_strength", "i", getHapticStrength());
+        putTyped(mapObj, "touch_effect", "s", getTouchEffect());
+        putTyped(mapObj, "light_effect_layer", "s", getLightEffectLayer());
+        putTyped(mapObj, "pinned_quick_settings", "s", prefs.getString("pinned_quick_settings", "clipboard,theme"));
+        putTyped(mapObj, "custom_bg_dim", "i", getCustomBgDim());
+        putTyped(mapObj, "lang", "s", getLanguage());
+        putTyped(mapObj, "ui_language", "s", getUiLanguage());
+        putTyped(mapObj, "enabled_writing_langs", "s", prefs.getString("enabled_writing_langs", "fa,en"));
+
+        // Also preserve any additional keys stored in SharedPreferences
         java.util.Map<String, ?> all = prefs.getAll();
-        for (java.util.Map.Entry<String, ?> e : all.entrySet()) {
-            Object val = e.getValue();
-            if (val == null) continue;
-            org.json.JSONObject item = new org.json.JSONObject();
-            if (val instanceof Boolean) {
-                item.put("t", "b"); item.put("v", val);
-            } else if (val instanceof Integer) {
-                item.put("t", "i"); item.put("v", val);
-            } else if (val instanceof Long) {
-                item.put("t", "l"); item.put("v", val);
-            } else if (val instanceof Float) {
-                item.put("t", "f"); item.put("v", ((Float) val).doubleValue());
-            } else if (val instanceof String) {
-                item.put("t", "s"); item.put("v", val);
-            } else {
-                continue;
+        if (all != null) {
+            for (java.util.Map.Entry<String, ?> e : all.entrySet()) {
+                String k = e.getKey();
+                Object val = e.getValue();
+                if (k == null || val == null || mapObj.has(k)) continue;
+                if (val instanceof Boolean) {
+                    putTyped(mapObj, k, "b", val);
+                } else if (val instanceof Integer) {
+                    putTyped(mapObj, k, "i", val);
+                } else if (val instanceof Long) {
+                    putTyped(mapObj, k, "l", val);
+                } else if (val instanceof Float) {
+                    putTyped(mapObj, k, "f", ((Float) val).doubleValue());
+                } else if (val instanceof String) {
+                    putTyped(mapObj, k, "s", val);
+                }
             }
-            mapObj.put(e.getKey(), item);
         }
         root.put("prefs", mapObj);
+
+        if (ctx != null) {
+            try {
+                String personal = RealtimeLanguageEngine.exportPersonalMemory(ctx);
+                if (personal != null && !personal.isEmpty()) {
+                    root.put("personal_memory", personal);
+                }
+            } catch (Throwable ignored) {}
+        }
         return root.toString(2);
     }
 
     public boolean importFromJson(String json) {
+        return importFromJson(null, json);
+    }
+
+    public boolean importFromJson(Context ctx, String json) {
         try {
-            org.json.JSONObject root = new org.json.JSONObject(json);
-            if (!"i-keyboard".equals(root.optString("app"))) return false;
+            if (json == null) return false;
+            String cleaned = json.trim();
+            if (cleaned.startsWith("\uFEFF")) cleaned = cleaned.substring(1).trim();
+            if (cleaned.isEmpty()) return false;
+
+            org.json.JSONObject root = new org.json.JSONObject(cleaned);
+            String appTag = root.optString("app", "");
+            if (!"i-keyboard".equals(appTag)) return false;
             org.json.JSONObject mapObj = root.optJSONObject("prefs");
             if (mapObj == null) return false;
+
             SharedPreferences.Editor ed = prefs.edit();
+            ed.clear();
             java.util.Iterator<String> keys = mapObj.keys();
             int count = 0;
             while (keys.hasNext()) {
                 String k = keys.next();
-                org.json.JSONObject item = mapObj.optJSONObject(k);
-                if (item == null) continue;
-                String t = item.optString("t");
-                if ("b".equals(t)) {
-                    ed.putBoolean(k, item.optBoolean("v"));
+                Object rawItem = mapObj.opt(k);
+                if (rawItem == null || rawItem == org.json.JSONObject.NULL) continue;
+                if (rawItem instanceof org.json.JSONObject) {
+                    org.json.JSONObject item = (org.json.JSONObject) rawItem;
+                    String t = item.optString("t");
+                    if ("b".equals(t)) {
+                        ed.putBoolean(k, item.optBoolean("v"));
+                        count++;
+                    } else if ("i".equals(t)) {
+                        ed.putInt(k, item.optInt("v"));
+                        count++;
+                    } else if ("l".equals(t)) {
+                        ed.putLong(k, item.optLong("v"));
+                        count++;
+                    } else if ("f".equals(t)) {
+                        ed.putFloat(k, (float) item.optDouble("v"));
+                        count++;
+                    } else if ("s".equals(t)) {
+                        ed.putString(k, item.optString("v"));
+                        count++;
+                    }
+                } else if (rawItem instanceof Boolean) {
+                    ed.putBoolean(k, (Boolean) rawItem);
                     count++;
-                } else if ("i".equals(t)) {
-                    ed.putInt(k, item.optInt("v"));
+                } else if (rawItem instanceof Integer) {
+                    ed.putInt(k, (Integer) rawItem);
                     count++;
-                } else if ("l".equals(t)) {
-                    ed.putLong(k, item.optLong("v"));
+                } else if (rawItem instanceof Long) {
+                    ed.putLong(k, (Long) rawItem);
                     count++;
-                } else if ("f".equals(t)) {
-                    ed.putFloat(k, (float) item.optDouble("v"));
+                } else if (rawItem instanceof Double) {
+                    ed.putFloat(k, ((Double) rawItem).floatValue());
                     count++;
-                } else if ("s".equals(t)) {
-                    ed.putString(k, item.optString("v"));
+                } else if (rawItem instanceof String) {
+                    ed.putString(k, (String) rawItem);
                     count++;
                 }
             }
-            if (count == 0) return false;
-            ed.commit();
-            return true;
+            // Accept even an empty legacy v1.5 default backup gracefully
+            boolean saved = ed.commit();
+            if (!saved) return false;
+
+            if (ctx != null && root.has("personal_memory")) {
+                try {
+                    String personal = root.optString("personal_memory", "");
+                    RealtimeLanguageEngine.importPersonalMemory(ctx, personal);
+                } catch (Throwable ignored) {}
+            }
+            return count > 0 || root.has("version");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public boolean resetAllToDefaults(Context ctx, boolean clearLearnedWords) {
+        try {
+            boolean ok = prefs.edit().clear().commit();
+            setAppDarkOverride(null);
+            if (ctx != null) {
+                try {
+                    java.io.File bgFile = getCustomBgFile(ctx);
+                    if (bgFile.exists()) bgFile.delete();
+                } catch (Throwable ignored) {}
+            }
+            if (clearLearnedWords && ctx != null) {
+                RealtimeLanguageEngine.clearAllPersonalMemory(ctx);
+            }
+            return ok;
         } catch (Throwable t) {
             return false;
         }
@@ -170,9 +424,6 @@ public class KeyboardPrefs {
 
     public String getGlassStyle() { return prefs.getString("glass_style", "frosted"); }
     public void setGlassStyle(String v) { prefs.edit().putString("glass_style", v).apply(); }
-
-    public String getKeyboardDesign() { return prefs.getString("keyboard_design", "default"); }
-    public void setKeyboardDesign(String v) { prefs.edit().putString("keyboard_design", v).apply(); }
 
     public SharedPreferences raw() { return prefs; }
 }

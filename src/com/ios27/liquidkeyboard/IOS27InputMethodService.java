@@ -7,9 +7,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.content.res.Configuration;
 import android.Manifest;
@@ -63,6 +61,145 @@ public class IOS27InputMethodService extends InputMethodService {
     private android.media.SoundPool iosSoundPool;
     private int sndTapId = 0, sndDeleteId = 0, sndModId = 0;
     private ClipboardManager clipboardManager;
+    private final java.util.HashMap<String, Boolean> appThemeDarkCache = new java.util.HashMap<>();
+
+    private void updateAutoThemeForHostApp(EditorInfo info) {
+        if (prefs == null) return;
+        if (!"auto".equals(prefs.getThemeMode())) {
+            KeyboardPrefs.setAppDarkOverride(null);
+            return;
+        }
+        int nightMask = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        boolean systemDark = (nightMask == Configuration.UI_MODE_NIGHT_YES);
+        String pkg = (info != null) ? info.packageName : null;
+        if (pkg == null || pkg.isEmpty() || pkg.equals(getPackageName())) {
+            KeyboardPrefs.setAppDarkOverride(systemDark);
+            return;
+        }
+        String cacheKey = pkg + ":" + (systemDark ? "1" : "0");
+        Boolean cached = appThemeDarkCache.get(cacheKey);
+        if (cached != null) {
+            KeyboardPrefs.setAppDarkOverride(cached);
+            return;
+        }
+        boolean detected = detectHostAppDarkMode(pkg, systemDark);
+        appThemeDarkCache.put(cacheKey, detected);
+        KeyboardPrefs.setAppDarkOverride(detected);
+    }
+
+    private boolean detectHostAppDarkMode(String pkg, boolean systemDark) {
+        try {
+            android.content.pm.PackageManager pm = getPackageManager();
+            android.content.pm.PackageInfo pi = pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_ACTIVITIES);
+            if (pi == null || pi.applicationInfo == null) return systemDark;
+
+            android.content.res.Resources appRes = null;
+            try {
+                Context pkgCtx = createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY);
+                Context cfgCtx = pkgCtx.createConfigurationContext(getResources().getConfiguration());
+                appRes = cfgCtx.getResources();
+            } catch (Throwable ignored) {}
+            if (appRes == null) {
+                appRes = pm.getResourcesForApplication(pi.applicationInfo);
+            }
+            if (appRes == null) return systemDark;
+
+            java.util.ArrayList<Integer> candidates = new java.util.ArrayList<>();
+            try {
+                Intent launch = pm.getLaunchIntentForPackage(pkg);
+                if (launch != null && launch.getComponent() != null) {
+                    android.content.pm.ActivityInfo ai = pm.getActivityInfo(launch.getComponent(), 0);
+                    if (ai != null && ai.theme != 0) candidates.add(ai.theme);
+                }
+            } catch (Throwable ignored) {}
+            if (pi.applicationInfo.theme != 0 && !candidates.contains(pi.applicationInfo.theme)) {
+                candidates.add(pi.applicationInfo.theme);
+            }
+            if (pi.activities != null) {
+                int added = 0;
+                for (android.content.pm.ActivityInfo ai : pi.activities) {
+                    if (ai != null && ai.theme != 0 && !candidates.contains(ai.theme)) {
+                        String tName = "";
+                        try { tName = appRes.getResourceEntryName(ai.theme).toLowerCase(java.util.Locale.US); } catch (Throwable ignored) {}
+                        if (tName.contains("translucent") || tName.contains("transparent") || tName.contains("dialog") || tName.contains("splash") || tName.contains("overlay")) continue;
+                        candidates.add(ai.theme);
+                        if (++added >= 4) break;
+                    }
+                }
+            }
+
+            for (int themeId : candidates) {
+                Boolean res = evaluateThemeDarkness(appRes, themeId);
+                if (res != null) return res;
+            }
+        } catch (Throwable ignored) {}
+        return systemDark;
+    }
+
+    private Boolean evaluateThemeDarkness(android.content.res.Resources appRes, int themeId) {
+        try {
+            String entryName = "";
+            try { entryName = appRes.getResourceEntryName(themeId).toLowerCase(java.util.Locale.US); } catch (Throwable ignored) {}
+            if (entryName.contains("translucent") || entryName.contains("transparent") || entryName.contains("splash")) return null;
+
+            android.content.res.Resources.Theme theme = appRes.newTheme();
+            theme.applyStyle(themeId, true);
+            android.util.TypedValue tv = new android.util.TypedValue();
+
+            // 1. Check resolved colorBackground & windowBackground luminance
+            int[] bgAttrs = new int[]{android.R.attr.colorBackground, android.R.attr.windowBackground};
+            for (int attr : bgAttrs) {
+                if (theme.resolveAttribute(attr, tv, true)) {
+                    Integer bgColor = extractResolvedColor(appRes, theme, tv);
+                    if (bgColor != null && Color.alpha(bgColor) >= 180) {
+                        double lum = 0.299 * Color.red(bgColor) + 0.587 * Color.green(bgColor) + 0.114 * Color.blue(bgColor);
+                        if (lum >= 155.0) return Boolean.FALSE; // Light screen
+                        if (lum <= 105.0) return Boolean.TRUE;  // Dark screen
+                    }
+                }
+            }
+
+            // 2. Check android.R.attr.isLightTheme (0x01010590)
+            if (theme.resolveAttribute(0x01010590, tv, true) && tv.type == android.util.TypedValue.TYPE_INT_BOOLEAN) {
+                return (tv.data == 0) ? Boolean.TRUE : Boolean.FALSE;
+            }
+
+            // 3. Check primary text color (dark text => light app, light text => dark app)
+            if (theme.resolveAttribute(android.R.attr.textColorPrimary, tv, true)) {
+                Integer txtColor = extractResolvedColor(appRes, theme, tv);
+                if (txtColor != null && Color.alpha(txtColor) >= 180) {
+                    double lum = 0.299 * Color.red(txtColor) + 0.587 * Color.green(txtColor) + 0.114 * Color.blue(txtColor);
+                    if (lum >= 165.0) return Boolean.TRUE;
+                    if (lum <= 95.0) return Boolean.FALSE;
+                }
+            }
+
+            // 4. Theme name fallback
+            if (!entryName.contains("daynight")) {
+                if (entryName.contains("light") && !entryName.contains("dark")) return Boolean.FALSE;
+                if ((entryName.contains("dark") || entryName.contains("black")) && !entryName.contains("light")) return Boolean.TRUE;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private Integer extractResolvedColor(android.content.res.Resources res, android.content.res.Resources.Theme theme, android.util.TypedValue tv) {
+        if (tv.type >= android.util.TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= android.util.TypedValue.TYPE_LAST_COLOR_INT) {
+            return tv.data;
+        }
+        if (tv.resourceId != 0) {
+            try {
+                return res.getColor(tv.resourceId, theme);
+            } catch (Throwable ignored) {}
+            try {
+                android.graphics.drawable.Drawable d = res.getDrawable(tv.resourceId, theme);
+                if (d instanceof android.graphics.drawable.ColorDrawable) {
+                    return ((android.graphics.drawable.ColorDrawable) d).getColor();
+                }
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
 
     private LinearLayout rootView;
     private LinearLayout rowsContainer;
@@ -73,6 +210,165 @@ public class IOS27InputMethodService extends InputMethodService {
     private static volatile String pendingVoiceText = null;
     private static volatile boolean pendingAutoStartVoice = false;
     private static java.lang.ref.WeakReference<IOS27InputMethodService> activeServiceRef = null;
+
+    // Gboard-style Undo Autocorrect & input-field privacy state
+    private String lastAutoCorrectedFrom = null;
+    private String lastAutoCorrectedTo = null;
+    private String lastAutoCorrectTrailing = null;
+    private String lastAutoCorrectLang = null;
+    private long lastAutoCorrectTime = 0L;
+    private boolean isNoSuggestField = false;
+
+    private static final class WordContext {
+        final String currentWord;
+        final int beforeWordLen;
+        final int afterWordLen;
+        final boolean hasSpaceAfterWord;
+        final String prev1;
+        final String prev2;
+        final boolean endsWithPunct;
+        final boolean hasTextBefore;
+
+        WordContext(String currentWord, int beforeWordLen, int afterWordLen, boolean hasSpaceAfterWord,
+                    String prev1, String prev2, boolean endsWithPunct, boolean hasTextBefore) {
+            this.currentWord = currentWord;
+            this.beforeWordLen = beforeWordLen;
+            this.afterWordLen = afterWordLen;
+            this.hasSpaceAfterWord = hasSpaceAfterWord;
+            this.prev1 = prev1;
+            this.prev2 = prev2;
+            this.endsWithPunct = endsWithPunct;
+            this.hasTextBefore = hasTextBefore;
+        }
+    }
+
+    private void clearPendingUndo() {
+        lastAutoCorrectedFrom = null;
+        lastAutoCorrectedTo = null;
+        lastAutoCorrectTrailing = null;
+        lastAutoCorrectLang = null;
+        lastAutoCorrectTime = 0L;
+    }
+
+    private boolean isNoSuggestionsOrPasswordField(EditorInfo info) {
+        if (info == null) return false;
+        int inputType = info.inputType;
+        int cls = inputType & InputType.TYPE_MASK_CLASS;
+        int var = inputType & InputType.TYPE_MASK_VARIATION;
+        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) return true;
+        if (cls == InputType.TYPE_CLASS_TEXT) {
+            if (var == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                    || var == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                    || var == InputType.TYPE_TEXT_VARIATION_URI) {
+                return true;
+            }
+            if ((inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isWordBoundaryChar(char c) {
+        return Character.isWhitespace(c)
+                || c == '.' || c == ',' || c == '،' || c == '؟' || c == '?' || c == '!'
+                || c == '؛' || c == ':' || c == ';' || c == '(' || c == ')' || c == '[' || c == ']'
+                || c == '«' || c == '»' || c == '"' || c == '/' || c == '\\';
+    }
+
+    private WordContext extractWordContext(InputConnection ic) {
+        String beforeText = "";
+        String afterText = "";
+        if (ic != null) {
+            CharSequence bcs = ic.getTextBeforeCursor(110, 0);
+            if (bcs != null) beforeText = bcs.toString();
+            CharSequence acs = ic.getTextAfterCursor(32, 0);
+            if (acs != null) afterText = acs.toString();
+        }
+
+        boolean hasTextBefore = !beforeText.isEmpty();
+        boolean endsWithSpace = beforeText.isEmpty() || Character.isWhitespace(beforeText.charAt(beforeText.length() - 1));
+        boolean endsWithPunct = false;
+        if (!endsWithSpace && !beforeText.isEmpty()) {
+            char lastC = beforeText.charAt(beforeText.length() - 1);
+            endsWithPunct = isWordBoundaryChar(lastC);
+        }
+
+        // Measure part of current word right after cursor (for mid-word tap editing like Gboard!)
+        int afterWordLen = 0;
+        if (!endsWithSpace && !endsWithPunct) {
+            while (afterWordLen < afterText.length() && !isWordBoundaryChar(afterText.charAt(afterWordLen))) {
+                afterWordLen++;
+            }
+        }
+        boolean hasSpaceAfterWord = afterText.length() > afterWordLen
+                && Character.isWhitespace(afterText.charAt(afterWordLen));
+
+        String currentWord = "";
+        int beforeWordLen = 0;
+        String prefixBeforeWord;
+
+        if (endsWithSpace || endsWithPunct) {
+            prefixBeforeWord = beforeText.trim();
+        } else {
+            int idx = beforeText.length() - 1;
+            while (idx >= 0 && !isWordBoundaryChar(beforeText.charAt(idx))) {
+                idx--;
+            }
+            int wordStart = idx + 1;
+            beforeWordLen = beforeText.length() - wordStart;
+            String beforePart = beforeText.substring(wordStart);
+            String afterPart = afterWordLen > 0 ? afterText.substring(0, afterWordLen) : "";
+            currentWord = beforePart + afterPart;
+            prefixBeforeWord = wordStart > 0 ? beforeText.substring(0, wordStart).trim() : "";
+        }
+
+        String prev1 = "";
+        String prev2 = "";
+        if (!prefixBeforeWord.isEmpty()) {
+            String[] toks = prefixBeforeWord.split("\\s+");
+            if (toks.length >= 1) prev1 = toks[toks.length - 1];
+            if (toks.length >= 2) prev2 = toks[toks.length - 2];
+        }
+
+        return new WordContext(currentWord, beforeWordLen, afterWordLen, hasSpaceAfterWord,
+                prev1, prev2, endsWithPunct, hasTextBefore);
+    }
+
+    private void commitSeparatorWithAutoCorrect(InputConnection ic, String separator) {
+        if (ic == null) return;
+        WordContext wctx = extractWordContext(ic);
+        String lang = prefs.getLanguage();
+        String committedWord = wctx.currentWord;
+
+        if (!isNoSuggestField && prefs.isAutocorrectEnabled()
+                && !wctx.currentWord.isEmpty() && wctx.afterWordLen == 0) {
+            String fixed = WordEngine.getAutoCorrection(this, wctx.currentWord, wctx.prev1, wctx.prev2, lang);
+            if (fixed != null && !fixed.equals(wctx.currentWord)) {
+                ic.deleteSurroundingText(wctx.beforeWordLen, 0);
+                ic.commitText(fixed + separator, 1);
+                committedWord = fixed;
+                lastAutoCorrectedFrom = wctx.currentWord;
+                lastAutoCorrectedTo = fixed;
+                lastAutoCorrectTrailing = separator;
+                lastAutoCorrectLang = lang;
+                lastAutoCorrectTime = android.os.SystemClock.uptimeMillis();
+            } else {
+                clearPendingUndo();
+                ic.commitText(separator, 1);
+            }
+        } else {
+            clearPendingUndo();
+            ic.commitText(separator, 1);
+        }
+
+        if (!isNoSuggestField && committedWord != null && !committedWord.trim().isEmpty()) {
+            WordEngine.learnWord(this, wctx.prev2, wctx.prev1, committedWord, lang);
+        }
+    }
 
     public static void deliverVoiceResult(String text) {
         pendingVoiceText = text;
@@ -97,6 +393,11 @@ public class IOS27InputMethodService extends InputMethodService {
     private ImageButton btnQuickNumpad;
     private LinearLayout settingsPanel;
     private boolean isSettingsOpen = false;
+    private int quickSettingsScrollY = 0;
+    private LinearLayout clipboardPanel;
+    private boolean isClipboardOpen = false;
+    private int clipboardScrollY = 0;
+    private ClipboardStore clipboardStore;
     private LinearLayout emojiPanel;
     private TextView tvEmojiCategoryTitle;
     private LinearLayout btnEmojiSearch;
@@ -112,9 +413,6 @@ public class IOS27InputMethodService extends InputMethodService {
     private TextView btnEmojiBack;
     private ImageButton btnEmojiBackspace;
     private LinearLayout bottomBar;
-    private LinearLayout bottomChin;
-    private ImageButton btnChinLang;
-    private ImageButton btnChinMic;
     private Button btnMode;
     private ImageButton btnEmoji;
     private ImageButton btnLang;
@@ -122,6 +420,46 @@ public class IOS27InputMethodService extends InputMethodService {
     private ImageButton btnZwnj;
     private Button btnPeriod;
     private KeyLightContainer keyLightContainer;
+    private android.graphics.Bitmap cachedCustomBg = null;
+    private int loadedCustomBgVersion = -1;
+
+    private boolean syncCustomBackground(boolean dark) {
+        if (keyLightContainer == null) return false;
+        if (!prefs.hasCustomBg()) {
+            if (cachedCustomBg != null) {
+                try { cachedCustomBg.recycle(); } catch (Throwable ignored) {}
+                cachedCustomBg = null;
+            }
+            loadedCustomBgVersion = -1;
+            keyLightContainer.setCustomBackground(null, prefs.getCustomBgDim(), dark);
+            return false;
+        }
+        java.io.File bgFile = KeyboardPrefs.getCustomBgFile(this);
+        if (!bgFile.exists()) {
+            if (cachedCustomBg != null) {
+                try { cachedCustomBg.recycle(); } catch (Throwable ignored) {}
+                cachedCustomBg = null;
+            }
+            loadedCustomBgVersion = -1;
+            keyLightContainer.setCustomBackground(null, prefs.getCustomBgDim(), dark);
+            return false;
+        }
+        int ver = prefs.getCustomBgVersion();
+        if (cachedCustomBg == null || cachedCustomBg.isRecycled() || loadedCustomBgVersion != ver) {
+            if (cachedCustomBg != null) {
+                try { cachedCustomBg.recycle(); } catch (Throwable ignored) {}
+                cachedCustomBg = null;
+            }
+            try {
+                cachedCustomBg = android.graphics.BitmapFactory.decodeFile(bgFile.getAbsolutePath());
+                loadedCustomBgVersion = ver;
+            } catch (Throwable ignored) {
+                cachedCustomBg = null;
+            }
+        }
+        keyLightContainer.setCustomBackground(cachedCustomBg, prefs.getCustomBgDim(), dark);
+        return cachedCustomBg != null && !cachedCustomBg.isRecycled();
+    }
     private SwipeOverlayLayout swipeOverlay;
     private ImageButton btnVoice;
     private LinearLayout btnReturn;
@@ -151,6 +489,10 @@ public class IOS27InputMethodService extends InputMethodService {
     private final PathInterpolator smoothInterpolator = new PathInterpolator(0.22f, 1.0f, 0.36f, 1.0f);
     private Runnable deleteRunnable;
     private PopupWindow altPopup;
+    private TextView[] altPopupItems;
+    private String[] altPopupChars;
+    private int altSelectedIndex = -1;
+    private int altPopupScreenLeft = 0;
     private PopupWindow keyPreviewPopup;
     private TextView keyPreviewText;
     private Typeface iosFontFa;
@@ -161,6 +503,7 @@ public class IOS27InputMethodService extends InputMethodService {
         super.onCreate();
         activeServiceRef = new java.lang.ref.WeakReference<>(this);
         prefs = new KeyboardPrefs(this);
+        WordEngine.warmUp(this, prefs.getLanguage());
         for (String e : KeyboardLayouts.EMOJI_CATS[0]) recentEmojis.add(e);
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         try {
@@ -176,7 +519,12 @@ public class IOS27InputMethodService extends InputMethodService {
             sndDeleteId = iosSoundPool.load(this, R.raw.ios_key_delete, 1);
             sndModId = iosSoundPool.load(this, R.raw.ios_key_mod, 1);
         } catch (Throwable ignored) {}
+        clipboardStore = new ClipboardStore(this);
         clipboardManager = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboardManager != null) {
+            try { clipboardManager.addPrimaryClipChangedListener(primaryClipListener); } catch (Throwable ignored) {}
+            syncSystemClipToStore();
+        }
         try {
             iosFontFa = Typeface.createFromAsset(getAssets(), "fonts/ios_fa.ttf");
         } catch (Throwable ignored) {}
@@ -186,13 +534,22 @@ public class IOS27InputMethodService extends InputMethodService {
         prefs.raw().registerOnSharedPreferenceChangeListener(livePrefListener);
     }
 
+    private final ClipboardManager.OnPrimaryClipChangedListener primaryClipListener = () -> handler.post(() -> {
+        syncSystemClipToStore();
+        refreshClipboardPill();
+        if (isClipboardOpen) renderClipboardPanel();
+    });
+
     private final SharedPreferences.OnSharedPreferenceChangeListener livePrefListener = (sp, key) -> {
         handler.post(() -> {
             if (rootView != null) {
+                if ("auto".equals(prefs.getThemeMode())) updateAutoThemeForHostApp(getCurrentInputEditorInfo());
+                else KeyboardPrefs.setAppDarkOverride(null);
                 applyRealLiquidGlassWindow();
                 renderAll(false);
                 if (isEmojiOpen) renderEmojiPanel();
                 if (isSettingsOpen) renderQuickSettingsPanel();
+                if (isClipboardOpen) renderClipboardPanel();
                 refreshClipboardPill();
                 updateSuggestions();
             }
@@ -200,8 +557,23 @@ public class IOS27InputMethodService extends InputMethodService {
     };
 
     @Override
+    public void onFinishInputView(boolean finishingInput) {
+        dismissAlternatePopup();
+        clearPendingUndo();
+        WordEngine.flushMemory(this);
+        super.onFinishInputView(finishingInput);
+    }
+
+    @Override
     public void onDestroy() {
         try { prefs.raw().unregisterOnSharedPreferenceChangeListener(livePrefListener); } catch (Throwable ignored) {}
+        if (clipboardManager != null) {
+            try { clipboardManager.removePrimaryClipChangedListener(primaryClipListener); } catch (Throwable ignored) {}
+        }
+        if (cachedCustomBg != null) {
+            try { cachedCustomBg.recycle(); } catch (Throwable ignored) {}
+            cachedCustomBg = null;
+        }
         stopVoiceTyping();
         super.onDestroy();
     }
@@ -244,6 +616,7 @@ public class IOS27InputMethodService extends InputMethodService {
         tvClipboardLabel = rootView.findViewById(R.id.tvClipboardLabel);
         btnQuickNumpad = rootView.findViewById(R.id.btnQuickNumpad);
         settingsPanel = rootView.findViewById(R.id.settingsPanel);
+        clipboardPanel = rootView.findViewById(R.id.clipboardPanel);
         emojiPanel = rootView.findViewById(R.id.emojiPanel);
         tvEmojiCategoryTitle = rootView.findViewById(R.id.tvEmojiCategoryTitle);
         btnEmojiSearch = rootView.findViewById(R.id.btnEmojiSearch);
@@ -264,9 +637,6 @@ public class IOS27InputMethodService extends InputMethodService {
         btnEmojiBackspace = rootView.findViewById(R.id.btnEmojiBackspace);
         bottomBar = rootView.findViewById(R.id.bottomBar);
         if (bottomBar != null) bottomBar.setMotionEventSplittingEnabled(true);
-        bottomChin = rootView.findViewById(R.id.bottomChin);
-        btnChinLang = rootView.findViewById(R.id.btnChinLang);
-        btnChinMic = rootView.findViewById(R.id.btnChinMic);
         btnMode = rootView.findViewById(R.id.btnMode);
         btnEmoji = rootView.findViewById(R.id.btnEmoji);
         btnLang = rootView.findViewById(R.id.btnLang);
@@ -327,18 +697,24 @@ public class IOS27InputMethodService extends InputMethodService {
                     }
                 } catch (Throwable ignored) {}
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    int intensity = prefs.getGlassIntensity();
+                    int blurPct = prefs.getBlurAmount();
                     String gs = prefs.getGlassStyle();
-                    float mult = "crystal".equals(gs) ? 1.25f : ("smoked".equals(gs) ? 0.85f : 1.0f);
-                    int blurRadius = Math.round((18 + (intensity / 100f) * 52) * mult);
-                    w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-                    w.setBackgroundBlurRadius(Math.min(95, blurRadius));
+                    if (blurPct <= 0) {
+                        w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                        w.setBackgroundBlurRadius(0);
+                    } else {
+                        float mult = "crystal".equals(gs) ? 1.25f : ("smoked".equals(gs) ? 0.85f : 1.0f);
+                        int blurRadius = Math.round((6 + (blurPct / 100f) * 68) * mult);
+                        w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                        w.setBackgroundBlurRadius(Math.min(95, blurRadius));
+                    }
                 }
             }
         } catch (Throwable ignored) {}
     }
 
     private void animatePressDown(View v, float scale) {
+        if (keyLightContainer != null && keyLightContainer.isKeyCurrentlyExploding(v)) return;
         v.animate().cancel();
         v.setAlpha(1f);
         float lift = scale > 1f ? -dp(1.6f) : dp(0.8f);
@@ -354,18 +730,26 @@ public class IOS27InputMethodService extends InputMethodService {
     @Override
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd, int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
+        if (lastAutoCorrectedFrom != null
+                && (android.os.SystemClock.uptimeMillis() - lastAutoCorrectTime) > 350L) {
+            clearPendingUndo();
+        }
         if (rootView != null && !isEmojiOpen && !isNumpadMode) {
             updateSuggestions();
         }
     }
 
     private void animateSpringRelease(View v) {
+        if (keyLightContainer != null && keyLightContainer.isKeyCurrentlyExploding(v)) {
+            return;
+        }
         v.animate().cancel();
         v.setAlpha(1f);
         v.animate()
             .scaleX(1f)
             .scaleY(1f)
             .translationY(0f)
+            .setStartDelay(0)
             .setDuration(200)
             .setInterpolator(springInterpolator)
             .start();
@@ -409,10 +793,10 @@ public class IOS27InputMethodService extends InputMethodService {
 
     private void showKeyPreview(View anchor, String label) {
         if (!prefs.isPopupEnabled()) return;
-        boolean dark = isKeyboardDark();
+        boolean dark = prefs.isEffectiveDark(this);
         keyPreviewText.setText(label);
         keyPreviewText.setTextSize(26f * fontScalePref());
-        keyPreviewText.setTypeface(getActiveTypeface(prefs.getLanguage().equals("fa")));
+        keyPreviewText.setTypeface(getActiveTypeface(KeyboardLayouts.isRtlLanguage(prefs.getLanguage())));
         keyPreviewText.setTextColor(dark ? Color.WHITE : Color.parseColor("#1C1C1E"));
         keyPreviewText.setBackgroundResource(dark ? R.drawable.bg_popup_glass_dark : R.drawable.bg_popup_glass_light);
         if (keyPreviewPopup.isShowing()) keyPreviewPopup.dismiss();
@@ -454,7 +838,9 @@ public class IOS27InputMethodService extends InputMethodService {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        appThemeDarkCache.clear();
         if (rootView != null && "auto".equals(prefs.getThemeMode())) {
+            updateAutoThemeForHostApp(getCurrentInputEditorInfo());
             applyRealLiquidGlassWindow();
             renderAll(false);
             updateSuggestions();
@@ -485,111 +871,23 @@ public class IOS27InputMethodService extends InputMethodService {
         }
     }
 
-    private String getDesignPreset() {
-        String d = prefs.getKeyboardDesign();
-        return d == null ? "default" : d;
-    }
-
-    private boolean isDesign272() { return "ios27_2".equals(getDesignPreset()); }
-    private boolean isDesign273() { return "ios27_3".equals(getDesignPreset()); }
-    private boolean isDesignDark() { return "ios27_dark".equals(getDesignPreset()); }
-    private boolean isCustomDesign() { return isDesign272() || isDesign273() || isDesignDark(); }
-
-    private boolean isKeyboardDark() {
-        if (isDesign272() || isDesign273()) return false;
-        if (isDesignDark()) return true;
-        return prefs.isEffectiveDark(this);
-    }
-
-    private Drawable makeLightPresetKey(boolean pressed, float radiusDp, boolean crisp273) {
-        int faceColor = pressed ? (crisp273 ? Color.parseColor("#E0E4EC") : Color.parseColor("#E6E9EF")) : Color.WHITE;
-        if (crisp273) {
-            GradientDrawable shadow = new GradientDrawable();
-            shadow.setColor(pressed ? Color.parseColor("#22000000") : Color.parseColor("#34000000"));
-            shadow.setCornerRadius(dp(radiusDp));
-
-            GradientDrawable face = new GradientDrawable();
-            face.setColor(faceColor);
-            face.setCornerRadius(dp(radiusDp));
-            face.setStroke(Math.max(1, dp(0.65f)), Color.parseColor("#18000000"));
-
-            LayerDrawable ld = new LayerDrawable(new Drawable[]{shadow, face});
-            ld.setLayerInset(1, 0, 0, 0, Math.max(1, dp(pressed ? 0.6f : 1.45f)));
-            return ld;
-        } else {
-            GradientDrawable face = new GradientDrawable();
-            face.setColor(faceColor);
-            face.setCornerRadius(dp(radiusDp));
-            face.setStroke(Math.max(1, dp(0.65f)), Color.parseColor("#13000000"));
-            return face;
-        }
-    }
-
-    private StateListDrawable makeDarkLiquidGlassKey(boolean isSpace, boolean isActionPill, float radiusDp) {
-        int topNorm = isSpace ? Color.parseColor("#48FFFFFF")
-                : (isActionPill ? Color.parseColor("#36FFFFFF") : Color.parseColor("#42FFFFFF"));
-        int botNorm = isSpace ? Color.parseColor("#2EFFFFFF")
-                : (isActionPill ? Color.parseColor("#22FFFFFF") : Color.parseColor("#2AFFFFFF"));
-        int strokeNorm = isSpace ? Color.parseColor("#58FFFFFF") : Color.parseColor("#4CFFFFFF");
-
-        GradientDrawable dNorm = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{topNorm, botNorm});
-        dNorm.setCornerRadius(dp(radiusDp));
-        dNorm.setStroke(Math.max(1, dp(0.95f)), strokeNorm);
-
-        GradientDrawable dPress = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#6EFFFFFF"), Color.parseColor("#4CFFFFFF")});
-        dPress.setCornerRadius(dp(radiusDp));
-        dPress.setStroke(Math.max(1, dp(1.0f)), Color.parseColor("#88FFFFFF"));
-
-        StateListDrawable sld = new StateListDrawable();
-        sld.addState(new int[]{android.R.attr.state_pressed}, dPress);
-        sld.addState(new int[]{}, dNorm);
-        return sld;
-    }
-
-    private StateListDrawable makeDarkBlueActionDrawable(float radiusDp) {
-        GradientDrawable dNorm = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#1C96FF"), Color.parseColor("#0A84FF"), Color.parseColor("#0072E5")});
-        dNorm.setCornerRadius(dp(radiusDp));
-        dNorm.setStroke(Math.max(1, dp(0.85f)), Color.parseColor("#66FFFFFF"));
-
-        GradientDrawable dPress = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#0071E3"), Color.parseColor("#005CC0")});
-        dPress.setCornerRadius(dp(radiusDp));
-        dPress.setStroke(Math.max(1, dp(0.85f)), Color.parseColor("#88FFFFFF"));
-
-        StateListDrawable sld = new StateListDrawable();
-        sld.addState(new int[]{android.R.attr.state_pressed}, dPress);
-        sld.addState(new int[]{}, dNorm);
-        return sld;
-    }
-
     private GradientDrawable makeTrayDrawable(boolean dark) {
-        if (isDesign272()) {
-            GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Color.parseColor("#ECEFF3"), Color.parseColor("#E4E7EC")});
-            float r = dp(26);
+        String tm = prefs.getThemeMode();
+        if ("ios272".equals(tm) || "ios273".equals(tm)) {
+            boolean is273 = "ios273".equals(tm);
+            int startC = is273 ? Color.parseColor("#EAECEF") : Color.parseColor("#E6E8ED");
+            int endC = is273 ? Color.parseColor("#E3E6EB") : Color.parseColor("#DFE2E8");
+            int surfBright = prefs.getSurfaceBrightness();
+            if (surfBright != 50) {
+                startC = shiftColorBrightness(startC, (surfBright - 50) / 50f);
+                endC = shiftColorBrightness(endC, (surfBright - 50) / 50f);
+            }
+            GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{startC, endC});
+            float r = dp(is273 ? 28 : 26);
             gd.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
-            gd.setStroke(Math.max(1, dp(0.9f)), Color.parseColor("#F5FFFFFF"));
+            gd.setStroke(Math.max(1, dp(is273 ? 0.9f : 0.75f)), is273 ? Color.parseColor("#C7CAD3") : Color.parseColor("#D1D4DC"));
             return gd;
         }
-        if (isDesign273()) {
-            GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Color.parseColor("#E3E6EC"), Color.parseColor("#D9DDE6")});
-            float r = dp(26);
-            gd.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
-            gd.setStroke(Math.max(1, dp(0.9f)), Color.parseColor("#EBFFFFFF"));
-            return gd;
-        }
-        if (isDesignDark()) {
-            GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Color.parseColor("#B617191E"), Color.parseColor("#D40E1014")});
-            float r = dp(28);
-            gd.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
-            gd.setStroke(Math.max(1, dp(1.05f)), Color.parseColor("#44FFFFFF"));
-            return gd;
-        }
-
         String c = prefs.getColorTheme();
         String gs = prefs.getGlassStyle();
         int acc = getAccentColor();
@@ -641,6 +939,11 @@ public class IOS27InputMethodService extends InputMethodService {
                 endC = Color.argb(244, Math.max(0, Color.red(endC) - 14), Math.max(0, Color.green(endC) - 14), Math.max(0, Color.blue(endC) - 14));
             }
         }
+        int surfBright = prefs.getSurfaceBrightness();
+        if (surfBright != 50) {
+            startC = shiftColorBrightness(startC, (surfBright - 50) / 50f);
+            endC = shiftColorBrightness(endC, (surfBright - 50) / 50f);
+        }
         GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{startC, endC});
         float r = dp(28);
         gd.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
@@ -648,19 +951,50 @@ public class IOS27InputMethodService extends InputMethodService {
         return gd;
     }
 
+    private int shiftColorBrightness(int color, float delta) {
+        int a = Color.alpha(color);
+        int r = Color.red(color);
+        int g = Color.green(color);
+        int b = Color.blue(color);
+        if (delta > 0f) {
+            float f = delta * 0.42f;
+            r = Math.min(255, Math.round(r + (255 - r) * f));
+            g = Math.min(255, Math.round(g + (255 - g) * f));
+            b = Math.min(255, Math.round(b + (255 - b) * f));
+        } else if (delta < 0f) {
+            float f = 1f + delta * 0.52f;
+            r = Math.max(0, Math.round(r * f));
+            g = Math.max(0, Math.round(g * f));
+            b = Math.max(0, Math.round(b * f));
+        }
+        return Color.argb(a, r, g, b);
+    }
+
     private StateListDrawable makeKeyGlassDrawable(boolean dark, boolean isSpace, boolean isActionPill) {
-        if (isDesign272() || isDesign273()) {
-            boolean crisp = isDesign273();
-            float r = crisp ? 10f : 11f;
+        String tm = prefs.getThemeMode();
+        if ("ios272".equals(tm) || "ios273".equals(tm)) {
+            boolean is273 = "ios273".equals(tm);
+            float radius = dp(is273 ? (isSpace ? 14f : 13f) : (isSpace ? 11.5f : 10.5f));
+            int fillNorm = Color.parseColor("#FFFFFFFF");
+            int fillPress = is273 ? Color.parseColor("#FFE4E7EE") : Color.parseColor("#FFE7E9EF");
+            int strokeNorm = is273 ? Color.parseColor("#1D000000") : Color.parseColor("#14000000");
+            float strokeW = is273 ? 0.8f : 0.65f;
+
+            GradientDrawable dNorm = new GradientDrawable();
+            dNorm.setColor(fillNorm);
+            dNorm.setCornerRadius(radius);
+            dNorm.setStroke(Math.max(1, dp(strokeW)), strokeNorm);
+
+            GradientDrawable dPress = new GradientDrawable();
+            dPress.setColor(fillPress);
+            dPress.setCornerRadius(radius);
+            dPress.setStroke(Math.max(1, dp(strokeW)), strokeNorm);
+
             StateListDrawable sld = new StateListDrawable();
-            sld.addState(new int[]{android.R.attr.state_pressed}, makeLightPresetKey(true, r, crisp));
-            sld.addState(new int[]{}, makeLightPresetKey(false, r, crisp));
+            sld.addState(new int[]{android.R.attr.state_pressed}, dPress);
+            sld.addState(new int[]{}, dNorm);
             return sld;
         }
-        if (isDesignDark()) {
-            return makeDarkLiquidGlassKey(isSpace, isActionPill, 13f);
-        }
-
         String gs = prefs.getGlassStyle();
         int acc = getAccentColor();
         float radius = dp(isSpace ? Math.max(8.5f, getLayoutCornerRadiusDp()) : getLayoutCornerRadiusDp());
@@ -747,14 +1081,26 @@ public class IOS27InputMethodService extends InputMethodService {
     }
 
     @Override
+    public void onStartInput(EditorInfo attribute, boolean restarting) {
+        super.onStartInput(attribute, restarting);
+        updateAutoThemeForHostApp(attribute);
+    }
+
+    @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         isEmojiOpen = false;
         isSettingsOpen = false;
+        isClipboardOpen = false;
         isNumpadMode = isNumericInputType(info);
+        syncSystemClipToStore();
+        isNoSuggestField = isNoSuggestionsOrPasswordField(info);
+        clearPendingUndo();
+        WordEngine.ensureLanguageLoaded(this, prefs.getLanguage());
         handler.postDelayed(this::flushPendingVoiceText, 120);
         handler.postDelayed(this::checkAutoStartVoice, 220);
         numpadPersianDigits = false;
+        updateAutoThemeForHostApp(info);
         applyRealLiquidGlassWindow();
         renderAll(false);
         refreshClipboardPill();
@@ -780,7 +1126,9 @@ public class IOS27InputMethodService extends InputMethodService {
             isSettingsOpen = !isSettingsOpen;
             if (isSettingsOpen) {
                 isEmojiOpen = false;
+                isClipboardOpen = false;
                 isNumpadMode = false;
+                quickSettingsScrollY = 0;
                 renderAll(true);
                 renderQuickSettingsPanel();
             } else {
@@ -789,9 +1137,10 @@ public class IOS27InputMethodService extends InputMethodService {
         });
 
         attachSpringTap(btnEmoji, () -> {
-            playFeedback(btnEmoji, AudioManager.FX_KEYPRESS_STANDARD);
+            playFeedback(btnEmoji, AudioManager.FX_KEYPRESS_SPACEBAR);
             isNumpadMode = false;
             isSettingsOpen = false;
+            isClipboardOpen = false;
             isEmojiOpen = true;
             isEmojiSearchOpen = false;
             emojiFilterIndex = 0;
@@ -818,6 +1167,8 @@ public class IOS27InputMethodService extends InputMethodService {
         attachSpringTap(btnQuickNumpad, () -> {
             playFeedback(btnQuickNumpad, AudioManager.FX_KEYPRESS_STANDARD);
             isEmojiOpen = false;
+            isSettingsOpen = false;
+            isClipboardOpen = false;
             isNumpadMode = !isNumpadMode;
             renderAll(true);
         });
@@ -825,7 +1176,7 @@ public class IOS27InputMethodService extends InputMethodService {
         final boolean[] modeLongPressed = {false};
         final Runnable modeLongRun = () -> {
             modeLongPressed[0] = true;
-            playFeedback(btnMode, AudioManager.FX_KEYPRESS_STANDARD);
+            playFeedback(btnMode, AudioManager.FX_KEYPRESS_SPACEBAR);
             isEmojiOpen = false;
             isNumpadMode = !isNumpadMode;
             renderAll(true);
@@ -860,36 +1211,17 @@ public class IOS27InputMethodService extends InputMethodService {
         });
 
         attachSpringTap(btnLang, () -> {
-            playFeedback(btnLang, AudioManager.FX_KEYPRESS_STANDARD);
+            playFeedback(btnLang, AudioManager.FX_KEYPRESS_SPACEBAR);
             isEmojiOpen = false;
             isNumpadMode = false;
-            prefs.setLanguage(prefs.getLanguage().equals("fa") ? "en" : "fa");
+            prefs.setLanguage(prefs.getNextLanguage(prefs.getLanguage()));
+            WordEngine.ensureLanguageLoaded(this, prefs.getLanguage());
             currentMode = "alpha";
             isShift = false;
             isCaps = false;
             renderAll(true);
             updateSuggestions();
         });
-
-        if (btnChinLang != null) {
-            attachSpringTap(btnChinLang, () -> {
-                playFeedback(btnChinLang, AudioManager.FX_KEYPRESS_STANDARD);
-                isEmojiOpen = false;
-                isNumpadMode = false;
-                prefs.setLanguage(prefs.getLanguage().equals("fa") ? "en" : "fa");
-                currentMode = "alpha";
-                isShift = false;
-                isCaps = false;
-                renderAll(true);
-                updateSuggestions();
-            });
-        }
-        if (btnChinMic != null) {
-            attachSpringTap(btnChinMic, () -> {
-                playFeedback(btnChinMic, AudioManager.FX_KEYPRESS_STANDARD);
-                toggleVoiceTyping();
-            });
-        }
 
         final float[] startX = {0f};
         final boolean[] dragged = {false};
@@ -927,33 +1259,11 @@ public class IOS27InputMethodService extends InputMethodService {
                             CharSequence cs = ic.getTextBeforeCursor(2, 0);
                             String before = cs != null ? cs.toString() : "";
                             if (now - lastSpaceTime < 300 && before.endsWith(" ") && !before.trim().isEmpty()) {
+                                clearPendingUndo();
                                 ic.deleteSurroundingText(1, 0);
                                 ic.commitText(". ", 1);
                             } else {
-                                CharSequence prevChunk = ic.getTextBeforeCursor(64, 0);
-                                String pStr = prevChunk != null ? prevChunk.toString() : "";
-                                int spIdx = Math.max(pStr.lastIndexOf(' '), pStr.lastIndexOf(10));
-                                String lastWord = spIdx >= 0 ? pStr.substring(spIdx + 1) : pStr;
-                                String beforeLast = spIdx > 0 ? pStr.substring(0, spIdx).trim() : "";
-                                int prevSpIdx = Math.max(beforeLast.lastIndexOf(' '), beforeLast.lastIndexOf(10));
-                                String prevWordForLearn = prevSpIdx >= 0 ? beforeLast.substring(prevSpIdx + 1) : beforeLast;
-                                boolean fa = prefs.getLanguage().equals("fa");
-                                String committedWord = lastWord;
-                                if (prefs.isAutocorrectEnabled()) {
-                                    String fixed = WordEngine.getAutoCorrection(lastWord, fa);
-                                    if (fixed != null && !fixed.equals(lastWord)) {
-                                        ic.deleteSurroundingText(lastWord.length(), 0);
-                                        ic.commitText(fixed + " ", 1);
-                                        committedWord = fixed;
-                                    } else {
-                                        ic.commitText(" ", 1);
-                                    }
-                                } else {
-                                    ic.commitText(" ", 1);
-                                }
-                                if (committedWord != null && !committedWord.trim().isEmpty()) {
-                                    WordEngine.learnWord(this, prevWordForLearn, committedWord, fa);
-                                }
+                                commitSeparatorWithAutoCorrect(ic, " ");
                             }
                             lastSpaceTime = now;
                         }
@@ -968,8 +1278,8 @@ public class IOS27InputMethodService extends InputMethodService {
         final Runnable periodLongPressRun = () -> {
             periodLongPressed[0] = true;
             hideKeyPreview();
-            boolean fa = prefs.getLanguage().equals("fa");
-            String[] punc = fa
+            boolean rtl = KeyboardLayouts.isRtlLanguage(prefs.getLanguage());
+            String[] punc = rtl
                 ? new String[]{"،", "؟", "!", ":", "؛", "@"}
                 : new String[]{",", "?", "!", "'", "@", "/"};
             showAlternatePopup(btnPeriod, punc);
@@ -980,6 +1290,7 @@ public class IOS27InputMethodService extends InputMethodService {
                     periodLongPressed[0] = false;
                     v.setPressed(true);
                     animatePressDown(v, 1.07f);
+                    triggerLightEffectForView(v);
                     showKeyPreview(v, ".");
                     handler.postDelayed(periodLongPressRun, 380);
                     return true;
@@ -991,7 +1302,7 @@ public class IOS27InputMethodService extends InputMethodService {
                     if (!periodLongPressed[0]) {
                         playFeedback(v, AudioManager.FX_KEYPRESS_STANDARD);
                         InputConnection ic = getCurrentInputConnection();
-                        if (ic != null) ic.commitText(".", 1);
+                        if (ic != null) commitSeparatorWithAutoCorrect(ic, ".");
                         updateSuggestions();
                     }
                     return true;
@@ -1021,44 +1332,45 @@ public class IOS27InputMethodService extends InputMethodService {
 
         attachSpringTap(btnClipboardPaste, () -> {
             playFeedback(btnClipboardPaste, AudioManager.FX_KEYPRESS_STANDARD);
-            if (clipboardManager != null && clipboardManager.hasPrimaryClip()) {
-                ClipData clip = clipboardManager.getPrimaryClip();
-                if (clip != null && clip.getItemCount() > 0) {
-                    CharSequence text = clip.getItemAt(0).coerceToText(this);
-                    if (text != null && text.length() > 0) {
-                        InputConnection ic = getCurrentInputConnection();
-                        if (ic != null) ic.commitText(text, 1);
-                        updateSuggestions();
-                    }
-                }
+            syncSystemClipToStore();
+            isClipboardOpen = !isClipboardOpen;
+            if (isClipboardOpen) {
+                isSettingsOpen = false;
+                isEmojiOpen = false;
+                isNumpadMode = false;
+                renderAll(true);
+                refreshClipboardPill();
+                renderClipboardPanel();
+            } else {
+                renderAll(true);
+                refreshClipboardPill();
             }
         });
     }
 
     private void handleSwipeWord(String rawPath) {
         if (!prefs.isSwipeEnabled() || !currentMode.equals("alpha")) return;
-        boolean isFa = prefs.getLanguage().equals("fa");
-        List<String> matches = WordEngine.matchSwipe(rawPath, isFa);
+        String lang = prefs.getLanguage();
+        boolean isFa = "fa".equals(lang);
+        InputConnection ic = getCurrentInputConnection();
+        WordContext wctx = extractWordContext(ic);
+        List<String> matches = WordEngine.matchSwipe(this, rawPath, wctx.prev1, lang);
         if (matches.isEmpty()) return;
 
         String best = matches.get(0);
-        if (!isFa && (isShift || isCaps) && best.length() > 0) {
+        if (!KeyboardLayouts.isRtlLanguage(lang) && (isShift || isCaps) && best.length() > 0) {
             best = isCaps ? best.toUpperCase(Locale.US) : (Character.toUpperCase(best.charAt(0)) + best.substring(1));
         }
 
-        InputConnection ic = getCurrentInputConnection();
         if (ic != null) {
-            CharSequence before = ic.getTextBeforeCursor(64, 0);
+            CharSequence before = ic.getTextBeforeCursor(4, 0);
             String bStr = before != null ? before.toString() : "";
-            String prevWord = "";
-            String trimmed = bStr.trim();
-            if (!trimmed.isEmpty()) {
-                int sp = Math.max(trimmed.lastIndexOf(' '), trimmed.lastIndexOf(10));
-                prevWord = sp >= 0 ? trimmed.substring(sp + 1) : trimmed;
-            }
             boolean needLeadSpace = !bStr.isEmpty() && !Character.isWhitespace(bStr.charAt(bStr.length() - 1));
             ic.commitText((needLeadSpace ? " " : "") + best + " ", 1);
-            WordEngine.learnWord(this, prevWord, best, isFa);
+            if (!isNoSuggestField) {
+                WordEngine.learnWord(this, wctx.prev2, wctx.prev1, best, lang);
+            }
+            clearPendingUndo();
             playFeedback(swipeOverlay, AudioManager.FX_KEYPRESS_STANDARD);
             if (!isFa && isShift && !isCaps) {
                 isShift = false;
@@ -1163,7 +1475,7 @@ public class IOS27InputMethodService extends InputMethodService {
 
     private void showVoiceGlowBarUI(String statusText) {
         if (voiceGlowBar == null) return;
-        boolean dark = isKeyboardDark();
+        boolean dark = prefs.isEffectiveDark(this);
         boolean isFa = prefs.getLanguage().equals("fa");
         voiceGlowBar.applyStyle(dark, getActiveTypeface(isFa));
         voiceGlowBar.setStatusText(statusText);
@@ -1322,7 +1634,7 @@ public class IOS27InputMethodService extends InputMethodService {
 
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            String langTag = isFa ? "fa-IR" : "en-US";
+            String langTag = KeyboardLayouts.getVoiceLocale(prefs.getLanguage());
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
@@ -1349,28 +1661,21 @@ public class IOS27InputMethodService extends InputMethodService {
     }
 
     private void updateVoiceButtonUI() {
-        boolean dark = isKeyboardDark();
+        if (btnVoice == null) return;
+        boolean dark = prefs.isEffectiveDark(this);
         int iconTint = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
         int floatBg = dark ? R.drawable.bg_floating_key_dark : R.drawable.bg_floating_key_light;
-        if (btnVoice != null) {
-            if (isVoiceListening) {
-                GradientDrawable glowBg = new GradientDrawable();
-                glowBg.setShape(GradientDrawable.RECTANGLE);
-                glowBg.setCornerRadius(dp(14));
-                glowBg.setColor(Color.parseColor("#3800D4FF"));
-                glowBg.setStroke(Math.round(dp(1.2f)), Color.parseColor("#AA38E8FF"));
-                btnVoice.setBackground(glowBg);
-                btnVoice.setColorFilter(Color.parseColor("#6CF2FF"));
-            } else {
-                btnVoice.setBackgroundResource(floatBg);
-                btnVoice.setColorFilter(iconTint);
-            }
-        }
-        if (btnChinMic != null) {
-            btnChinMic.setColorFilter(isVoiceListening ? Color.parseColor("#6CF2FF") : Color.WHITE);
-        }
-        if (btnChinLang != null) {
-            btnChinLang.setColorFilter(Color.WHITE);
+        if (isVoiceListening) {
+            GradientDrawable glowBg = new GradientDrawable();
+            glowBg.setShape(GradientDrawable.RECTANGLE);
+            glowBg.setCornerRadius(dp(14));
+            glowBg.setColor(Color.parseColor("#3800D4FF"));
+            glowBg.setStroke(Math.round(dp(1.2f)), Color.parseColor("#AA38E8FF"));
+            btnVoice.setBackground(glowBg);
+            btnVoice.setColorFilter(Color.parseColor("#6CF2FF"));
+        } else {
+            btnVoice.setBackgroundResource(floatBg);
+            btnVoice.setColorFilter(iconTint);
         }
     }
 
@@ -1388,8 +1693,14 @@ public class IOS27InputMethodService extends InputMethodService {
         boolean isMultiLine = (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
 
         if (isMultiLine || noEnterAction || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
-            ic.commitText(String.valueOf((char) 10), 1);
+            commitSeparatorWithAutoCorrect(ic, String.valueOf((char) 10));
         } else {
+            // Learn final word before submitting form/chat message
+            WordContext wctx = extractWordContext(ic);
+            if (!isNoSuggestField && !wctx.currentWord.isEmpty()) {
+                WordEngine.learnWord(this, wctx.prev2, wctx.prev1, wctx.currentWord, prefs.getLanguage());
+            }
+            clearPendingUndo();
             boolean handled = ic.performEditorAction(action);
             if (!handled) {
                 ic.commitText(String.valueOf((char) 10), 1);
@@ -1398,28 +1709,107 @@ public class IOS27InputMethodService extends InputMethodService {
         updateSuggestions();
     }
 
+    private void syncSystemClipToStore() {
+        if (clipboardStore == null || clipboardManager == null) return;
+        try {
+            if (clipboardManager.hasPrimaryClip()) {
+                ClipData clip = clipboardManager.getPrimaryClip();
+                if (clip != null && clip.getItemCount() > 0) {
+                    CharSequence text = clip.getItemAt(0).coerceToText(this);
+                    if (text != null && text.length() > 0) {
+                        clipboardStore.addClip(text.toString());
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private GradientDrawable makeIosCircleBadge(int fillColor, boolean active, boolean dark) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setShape(GradientDrawable.OVAL);
+        if (active) {
+            gd.setColor(fillColor);
+            gd.setStroke(Math.max(1, dp(0.8f)), Color.parseColor("#55FFFFFF"));
+        } else {
+            gd.setColor(dark ? Color.parseColor("#2BFFFFFF") : Color.parseColor("#C8FFFFFF"));
+            gd.setStroke(Math.max(1, dp(0.7f)), dark ? Color.parseColor("#26FFFFFF") : Color.parseColor("#24000000"));
+        }
+        return gd;
+    }
+
+    private GradientDrawable makeIosControlCard(boolean dark, boolean highlighted, int accent) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(18));
+        if (highlighted) {
+            gd.setColor(dark
+                    ? Color.argb(62, Color.red(accent), Color.green(accent), Color.blue(accent))
+                    : Color.argb(38, Color.red(accent), Color.green(accent), Color.blue(accent)));
+            gd.setStroke(Math.max(1, dp(0.9f)), Color.argb(125, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        } else {
+            gd.setColor(dark ? Color.parseColor("#26FFFFFF") : Color.parseColor("#CCFFFFFF"));
+            gd.setStroke(Math.max(1, dp(0.75f)), dark ? Color.parseColor("#24FFFFFF") : Color.parseColor("#20000000"));
+        }
+        return gd;
+    }
+
+    private static final class QuickSettingItem {
+        final String id;
+        final int iconRes;
+        final int badgeColor;
+        final boolean active;
+        final String title;
+        final String subtitle;
+        final Runnable action;
+
+        QuickSettingItem(String id, int iconRes, int badgeColor, boolean active, String title, String subtitle, Runnable action) {
+            this.id = id;
+            this.iconRes = iconRes;
+            this.badgeColor = badgeColor;
+            this.active = active;
+            this.title = title;
+            this.subtitle = subtitle;
+            this.action = action;
+        }
+    }
+
     private void renderQuickSettingsPanel() {
         if (settingsPanel == null) return;
+        settingsPanel.setClipChildren(true);
+        settingsPanel.setClipToPadding(true);
         settingsPanel.removeAllViews();
 
-        boolean dark = isKeyboardDark();
-        boolean isFa = prefs.getLanguage().equals("fa");
+        boolean dark = prefs.isEffectiveDark(this);
+        boolean isFa = KeyboardLayouts.isRtlLanguage(prefs.getLanguage());
         int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
-        int subColor = dark ? Color.parseColor("#AEAEB2") : Color.parseColor("#636366");
-        int iconTint = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
+        int subColor = dark ? Color.parseColor("#B5B5BD") : Color.parseColor("#636366");
+        int iconOffTint = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
+        int accent = getAccentColor();
         Typeface activeTf = getActiveTypeface(isFa);
 
-        // Header: Title + Full Settings Pill + Close (<) button
+        // 1. iPhone Control Center top grabber pill
+        View grabber = new View(this);
+        GradientDrawable gBg = new GradientDrawable();
+        gBg.setCornerRadius(dp(3));
+        gBg.setColor(dark ? Color.parseColor("#55FFFFFF") : Color.parseColor("#44000000"));
+        grabber.setBackground(gBg);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(38), dp(4));
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.topMargin = dp(2);
+        glp.bottomMargin = dp(6);
+        grabber.setLayoutParams(glp);
+        settingsPanel.addView(grabber);
+
+        // 2. Clean iOS Sheet Header: Title + All Settings Pill + Circular Close button
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
         hlp.bottomMargin = dp(6);
         header.setLayoutParams(hlp);
 
         TextView title = new TextView(this);
-        title.setText(isFa ? "تنظیمات سریع کیبورد" : "Quick Settings");
+        title.setText(isFa ? "کنترل سریع" : "Control Center");
         title.setTextColor(textColor);
         title.setTypeface(activeTf, Typeface.BOLD);
         title.setTextSize(14.5f);
@@ -1429,10 +1819,10 @@ public class IOS27InputMethodService extends InputMethodService {
         TextView btnFull = new TextView(this);
         btnFull.setText(isFa ? "تنظیمات کامل" : "All Settings");
         btnFull.setTextColor(Color.WHITE);
-        btnFull.setTypeface(activeTf);
-        btnFull.setTextSize(12f);
-        btnFull.setPadding(dp(11), dp(5), dp(11), dp(5));
-        btnFull.setBackground(makeAccentDrawable(14f));
+        btnFull.setTypeface(activeTf, Typeface.BOLD);
+        btnFull.setTextSize(11.5f);
+        btnFull.setPadding(dp(12), dp(5), dp(12), dp(5));
+        btnFull.setBackground(makeAccentDrawable(16f));
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.setMargins(dp(6), 0, dp(6), 0);
         btnFull.setLayoutParams(flp);
@@ -1449,10 +1839,10 @@ public class IOS27InputMethodService extends InputMethodService {
         TextView btnClose = new TextView(this);
         btnClose.setText("✕");
         btnClose.setTextColor(textColor);
-        btnClose.setTextSize(15f);
+        btnClose.setTextSize(13.5f);
         btnClose.setGravity(Gravity.CENTER);
-        btnClose.setBackground(makeKeyGlassDrawable(dark, false, true));
-        btnClose.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+        btnClose.setBackground(makeIosCircleBadge(accent, false, dark));
+        btnClose.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
         attachSpringTap(btnClose, () -> {
             playFeedback(btnClose, AudioManager.FX_KEYPRESS_STANDARD);
             isSettingsOpen = false;
@@ -1461,145 +1851,460 @@ public class IOS27InputMethodService extends InputMethodService {
         header.addView(btnClose);
         settingsPanel.addView(header);
 
-        // 12 Quick Settings Icon Tiles in a sleek 4x3 grid
-        String designMode = getDesignPreset();
+        // 3. Build all Quick Settings Cards (just like Clipboard cards — with Pinning 📌 to keep favorites at the top!)
         String themeMode = prefs.getThemeMode();
-        String themeLabel;
-        if ("ios27_2".equals(designMode)) themeLabel = "iOS 27.2";
-        else if ("ios27_3".equals(designMode)) themeLabel = "iOS 27.3";
-        else if ("ios27_dark".equals(designMode)) themeLabel = "27 Dark";
-        else themeLabel = "auto".equals(themeMode) ? "تم: خودکار" : ("dark".equals(themeMode) ? "تم: تاریک" : "تم: روشن");
+        String themeSub = "auto".equals(themeMode) ? (isFa ? "خودکار سیستم" : "System Auto")
+                : ("dark".equals(themeMode) ? (isFa ? "تیره" : "Dark")
+                : ("light".equals(themeMode) ? (isFa ? "روشن" : "Light") : themeMode.toUpperCase(Locale.US)));
         String gs = prefs.getGlassStyle();
-        String gsLabel = "crystal".equals(gs) ? "کریستالی" : ("neon".equals(gs) ? "نئون شیشه" : ("smoked".equals(gs) ? "دودی" : "مات کلاسیک"));
+        String gsSub = "crystal".equals(gs) ? (isFa ? "کریستال" : "Crystal")
+                : ("neon".equals(gs) ? (isFa ? "نئون" : "Neon")
+                : ("smoked".equals(gs) ? (isFa ? "دودی" : "Smoked") : (isFa ? "شیشه مایع" : "Liquid")));
         String ls = prefs.getLayoutStyle();
-        String lsLabel = "gboard".equals(ls) ? "Gboard" : ("samsung".equals(ls) ? "Samsung" : ("sony".equals(ls) ? "Sony" : "iOS 27"));
+        String lsSub = "gboard".equals(ls) ? "Gboard" : ("samsung".equals(ls) ? "Samsung" : ("sony".equals(ls) ? "Sony" : "iOS 27"));
         boolean isIosFont = "ios".equals(prefs.getFontMode());
+        String fx = prefs.getTouchEffect();
+        String fxSub = "none".equals(fx) ? (isFa ? "خاموش" : "Off")
+                : ("burst".equals(fx) ? (isFa ? "انفجار کلید" : "Key Burst")
+                : ("colorpop".equals(fx) ? (isFa ? "رنگ متغیر" : "Color Pop")
+                : ("plasma".equals(fx) ? (isFa ? "پلاسما" : "Plasma")
+                : ("glow".equals(fx) ? (isFa ? "هاله نئون" : "Neon Glow")
+                : ("sparks".equals(fx) ? (isFa ? "جرقه" : "Sparks")
+                : ("aurora".equals(fx) ? (isFa ? "شفق قطبی" : "Aurora")
+                : ("prism".equals(fx) ? (isFa ? "منشور نوری" : "Prism")
+                : (isFa ? "موج نوری" : "Ripple"))))))));
+        boolean underLayer = "under".equals(prefs.getLightEffectLayer());
+        int clipCount = clipboardStore != null ? clipboardStore.size() : 0;
+        String onLbl = isFa ? "روشن" : "On";
+        String offLbl = isFa ? "خاموش" : "Off";
 
-        int[] icons = {
-            R.drawable.ic_qs_theme, R.drawable.ic_qs_palette, R.drawable.ic_qs_glass, R.drawable.ic_qs_layout,
-            R.drawable.ic_qs_font, R.drawable.ic_qs_numbers, R.drawable.ic_qs_spell, R.drawable.ic_qs_suggest,
-            R.drawable.ic_qs_swipe, R.drawable.ic_qs_sound, R.drawable.ic_qs_haptic, R.drawable.ic_numpad
-        };
-        String[] labels = {
-            themeLabel, "رنگ شیشه", gsLabel, lsLabel,
-            isIosFont ? "فونت iOS" : "فونت گوشی", "ردیف عددی", "تصحیح املا", "پیشنهاد کلمه",
-            "تایپ کشیدنی", "صدای کلید", "لرزش لمسی", "شماره‌گیر"
-        };
-        boolean[] activeFlags = {
-            true, true, !"frosted".equals(gs), !"ios".equals(ls),
-            isIosFont, prefs.isNumberRowEnabled(), prefs.isAutocorrectEnabled(), prefs.isSuggestionsEnabled(),
-            prefs.isSwipeEnabled(), prefs.isSoundEnabled(), prefs.isHapticEnabled(), isNumpadMode
-        };
-        Runnable[] actions = {
-            () -> {
-                if ("default".equals(designMode)) {
-                    if ("auto".equals(themeMode)) {
-                        prefs.setThemeMode("dark");
-                    } else if ("dark".equals(themeMode)) {
-                        prefs.setThemeMode("light");
-                    } else {
-                        prefs.setKeyboardDesign("ios27_2");
-                    }
-                } else if ("ios27_2".equals(designMode)) {
-                    prefs.setKeyboardDesign("ios27_3");
-                } else if ("ios27_3".equals(designMode)) {
-                    prefs.setKeyboardDesign("ios27_dark");
-                } else {
-                    prefs.setKeyboardDesign("default");
-                    prefs.setThemeMode("auto");
+        List<QuickSettingItem> allItems = new ArrayList<>();
+        allItems.add(new QuickSettingItem("clipboard", R.drawable.ic_clipboard, Color.parseColor("#0A84FF"), clipCount > 0,
+                isFa ? "کلیپ‌بورد هوشمند" : "Clipboard",
+                isFa ? (clipCount + " از ۱۰ متن ذخیره") : (clipCount + "/10 saved"),
+                () -> {
+                    syncSystemClipToStore();
+                    isSettingsOpen = false;
+                    isClipboardOpen = true;
+                    renderAll(true);
+                    refreshClipboardPill();
+                    renderClipboardPanel();
+                }));
+        allItems.add(new QuickSettingItem("theme", R.drawable.ic_qs_theme, Color.parseColor("#5E5CE6"), true,
+                isFa ? "تم کیبورد" : "Keyboard Theme", themeSub,
+                () -> {
+                    String next = "auto".equals(themeMode) ? "dark" : ("dark".equals(themeMode) ? "light" : "auto");
+                    prefs.setThemeMode(next);
+                }));
+        allItems.add(new QuickSettingItem("glass", R.drawable.ic_qs_glass, Color.parseColor("#32ADE6"), !"frosted".equals(gs),
+                isFa ? "سبک شیشه مایع" : "Glass Style", gsSub,
+                () -> {
+                    String[] styles = {"frosted", "crystal", "neon", "smoked"};
+                    int idx = 0;
+                    for (int k = 0; k < styles.length; k++) if (styles[k].equals(gs)) idx = k;
+                    prefs.setGlassStyle(styles[(idx + 1) % styles.length]);
+                }));
+        allItems.add(new QuickSettingItem("color", R.drawable.ic_qs_palette, accent, true,
+                isFa ? "رنگ تم" : "Theme Color", prefs.getColorTheme(),
+                () -> {
+                    String[] cols = {"default", "ocean", "purple", "rose", "emerald", "amber", "aurora", "sunset", "mint", "obsidian"};
+                    String cur = prefs.getColorTheme();
+                    int idx = 0;
+                    for (int k = 0; k < cols.length; k++) if (cols[k].equals(cur)) idx = k;
+                    prefs.setColorTheme(cols[(idx + 1) % cols.length]);
+                }));
+        allItems.add(new QuickSettingItem("fx", R.drawable.ic_qs_glass, Color.parseColor("#FF9F0A"), !"none".equals(fx),
+                isFa ? "افکت نوری کلیدها" : "Key Light Effect", fxSub,
+                () -> {
+                    String[] fxs = {"none", "burst", "colorpop", "ripple", "glow", "sparks", "aurora", "plasma", "prism"};
+                    int idx = 0;
+                    for (int k = 0; k < fxs.length; k++) if (fxs[k].equals(fx)) idx = k;
+                    prefs.setTouchEffect(fxs[(idx + 1) % fxs.length]);
+                }));
+        allItems.add(new QuickSettingItem("layer", R.drawable.ic_qs_theme, Color.parseColor("#AF52DE"), underLayer,
+                isFa ? "موقعیت افکت نوری" : "Light Effect Layer",
+                underLayer ? (isFa ? "زیر کلیدها" : "Under Keys") : (isFa ? "روی کلیدها" : "Over Keys"),
+                () -> prefs.setLightEffectLayer(underLayer ? "over" : "under")));
+        allItems.add(new QuickSettingItem("autocorrect", R.drawable.ic_qs_spell, Color.parseColor("#0A84FF"), prefs.isAutocorrectEnabled(),
+                isFa ? "اصلاح خودکار غلط املایی" : "Autocorrect", prefs.isAutocorrectEnabled() ? onLbl : offLbl,
+                () -> prefs.setAutocorrectEnabled(!prefs.isAutocorrectEnabled())));
+        allItems.add(new QuickSettingItem("suggest", R.drawable.ic_qs_suggest, Color.parseColor("#30D158"), prefs.isSuggestionsEnabled(),
+                isFa ? "پیشنهاد و پیش‌بینی کلمه" : "Word Suggestions", prefs.isSuggestionsEnabled() ? onLbl : offLbl,
+                () -> prefs.setSuggestionsEnabled(!prefs.isSuggestionsEnabled())));
+        allItems.add(new QuickSettingItem("swipe", R.drawable.ic_qs_swipe, Color.parseColor("#BF5AF2"), prefs.isSwipeEnabled(),
+                isFa ? "تایپ کشیدنی (Swipe)" : "Swipe Typing", prefs.isSwipeEnabled() ? onLbl : offLbl,
+                () -> prefs.setSwipeEnabled(!prefs.isSwipeEnabled())));
+        allItems.add(new QuickSettingItem("numbers", R.drawable.ic_qs_numbers, Color.parseColor("#30B0C7"), prefs.isNumberRowEnabled(),
+                isFa ? "ردیف اعداد بالا" : "Number Row", prefs.isNumberRowEnabled() ? onLbl : offLbl,
+                () -> prefs.setNumberRowEnabled(!prefs.isNumberRowEnabled())));
+        allItems.add(new QuickSettingItem("sound", R.drawable.ic_qs_sound, Color.parseColor("#FF9F0A"), prefs.isSoundEnabled(),
+                isFa ? "صدای کلیدها" : "Key Sound", prefs.isSoundEnabled() ? onLbl : offLbl,
+                () -> prefs.setSoundEnabled(!prefs.isSoundEnabled())));
+        allItems.add(new QuickSettingItem("haptic", R.drawable.ic_qs_haptic, Color.parseColor("#FF375F"), prefs.isHapticEnabled(),
+                isFa ? "لرزش لمسی (Haptic)" : "Haptic Feedback", prefs.isHapticEnabled() ? onLbl : offLbl,
+                () -> prefs.setHapticEnabled(!prefs.isHapticEnabled())));
+        allItems.add(new QuickSettingItem("layout", R.drawable.ic_qs_layout, Color.parseColor("#32ADE6"), !"ios".equals(ls),
+                isFa ? "چیدمان کیبورد" : "Layout Style", lsSub,
+                () -> {
+                    String[] layouts = {"ios", "gboard", "samsung", "sony"};
+                    int idx = 0;
+                    for (int k = 0; k < layouts.length; k++) if (layouts[k].equals(ls)) idx = k;
+                    prefs.setLayoutStyle(layouts[(idx + 1) % layouts.length]);
+                }));
+        allItems.add(new QuickSettingItem("font", R.drawable.ic_qs_font, Color.parseColor("#0A84FF"), isIosFont,
+                isFa ? "فونت کیبورد" : "Keyboard Font", isIosFont ? (isFa ? "فونت iOS" : "iOS Font") : (isFa ? "فونت سیستم" : "System"),
+                () -> prefs.setFontMode(isIosFont ? "system" : "ios")));
+        allItems.add(new QuickSettingItem("numpad", R.drawable.ic_numpad, Color.parseColor("#5E5CE6"), isNumpadMode,
+                isFa ? "شماره‌گیر عددی" : "Numeric Pad", isFa ? "باز کردن" : "Open",
+                () -> {
+                    isSettingsOpen = false;
+                    isNumpadMode = true;
+                    renderAll(true);
+                }));
+
+        // Order: pinned cards first (in user's pin order), then unpinned cards
+        List<String> pinnedIds = prefs.getPinnedQuickSettings();
+        List<QuickSettingItem> ordered = new ArrayList<>(allItems.size());
+        for (String pid : pinnedIds) {
+            for (QuickSettingItem item : allItems) {
+                if (item.id.equals(pid)) {
+                    ordered.add(item);
+                    break;
                 }
-            },
-            () -> {
-                String[] cols = {"default", "ocean", "purple", "rose", "emerald", "amber", "aurora", "sunset", "mint", "obsidian"};
-                String cur = prefs.getColorTheme();
-                int idx = 0;
-                for (int k = 0; k < cols.length; k++) if (cols[k].equals(cur)) idx = k;
-                prefs.setColorTheme(cols[(idx + 1) % cols.length]);
-            },
-            () -> {
-                String[] styles = {"frosted", "crystal", "neon", "smoked"};
-                int idx = 0;
-                for (int k = 0; k < styles.length; k++) if (styles[k].equals(gs)) idx = k;
-                prefs.setGlassStyle(styles[(idx + 1) % styles.length]);
-            },
-            () -> {
-                String[] layouts = {"ios", "gboard", "samsung", "sony"};
-                int idx = 0;
-                for (int k = 0; k < layouts.length; k++) if (layouts[k].equals(ls)) idx = k;
-                prefs.setLayoutStyle(layouts[(idx + 1) % layouts.length]);
-            },
-            () -> prefs.setFontMode(isIosFont ? "system" : "ios"),
-            () -> prefs.setNumberRowEnabled(!prefs.isNumberRowEnabled()),
-            () -> prefs.setAutocorrectEnabled(!prefs.isAutocorrectEnabled()),
-            () -> prefs.setSuggestionsEnabled(!prefs.isSuggestionsEnabled()),
-            () -> prefs.setSwipeEnabled(!prefs.isSwipeEnabled()),
-            () -> prefs.setSoundEnabled(!prefs.isSoundEnabled()),
-            () -> prefs.setHapticEnabled(!prefs.isHapticEnabled()),
-            () -> {
-                isSettingsOpen = false;
-                isNumpadMode = true;
+            }
+        }
+        for (QuickSettingItem item : allItems) {
+            if (!pinnedIds.contains(item.id)) ordered.add(item);
+        }
+
+        FrameLayout scrollHost = new FrameLayout(this);
+        scrollHost.setClipChildren(true);
+        scrollHost.setClipToPadding(true);
+        scrollHost.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        scrollHost.setClipToOutline(true);
+        scrollHost.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        final ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipChildren(true);
+        scroll.setClipToPadding(true);
+        scroll.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        scroll.setClipToOutline(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setClipChildren(true);
+        list.setClipToPadding(true);
+        list.setPadding(0, dp(2), 0, dp(6));
+
+        for (final QuickSettingItem item : ordered) {
+            final boolean isPinned = pinnedIds.contains(item.id);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            card.setPadding(dp(10), dp(7), dp(8), dp(7));
+            card.setBackground(makeIosControlCard(dark, isPinned, accent));
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cardLp.bottomMargin = dp(6);
+            card.setLayoutParams(cardLp);
+
+            // Tap-area (icon badge + title/subtitle) triggers the setting action
+            LinearLayout tapArea = new LinearLayout(this);
+            tapArea.setOrientation(LinearLayout.HORIZONTAL);
+            tapArea.setGravity(Gravity.CENTER_VERTICAL);
+            tapArea.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            tapArea.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            FrameLayout circle = new FrameLayout(this);
+            circle.setBackground(makeIosCircleBadge(item.badgeColor, item.active, dark));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(34), dp(34));
+            if (isFa) clp.leftMargin = dp(10); else clp.rightMargin = dp(10);
+            circle.setLayoutParams(clp);
+
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(item.iconRes);
+            iv.setColorFilter(item.active ? Color.WHITE : iconOffTint);
+            circle.addView(iv, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+            tapArea.addView(circle);
+
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tvT = new TextView(this);
+            tvT.setText(item.title);
+            tvT.setTextColor(textColor);
+            tvT.setTypeface(activeTf, Typeface.BOLD);
+            tvT.setTextSize(13f);
+            tvT.setSingleLine(true);
+            tvT.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(tvT);
+
+            TextView tvS = new TextView(this);
+            tvS.setText(item.subtitle);
+            tvS.setTextColor(item.active ? item.badgeColor : subColor);
+            tvS.setTypeface(activeTf, item.active ? Typeface.BOLD : Typeface.NORMAL);
+            tvS.setTextSize(11f);
+            tvS.setSingleLine(true);
+            tvS.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(tvS);
+            tapArea.addView(texts);
+
+            attachSpringTap(tapArea, false, () -> {
+                quickSettingsScrollY = scroll.getScrollY();
+                playFeedback(tapArea, AudioManager.FX_KEYPRESS_STANDARD);
+                item.action.run();
+                if (isSettingsOpen) renderQuickSettingsPanel();
+            });
+            card.addView(tapArea);
+
+            // Pin / Unpin button 📌 (identical to Clipboard cards!)
+            TextView btnPin = new TextView(this);
+            btnPin.setText("📌");
+            btnPin.setTextSize(13f);
+            btnPin.setGravity(Gravity.CENTER);
+            btnPin.setAlpha(isPinned ? 1f : 0.42f);
+            btnPin.setBackground(makeIosCircleBadge(accent, isPinned, dark));
+            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+            pLp.setMargins(dp(4), 0, dp(2), 0);
+            btnPin.setLayoutParams(pLp);
+            attachSpringTap(btnPin, false, () -> {
+                quickSettingsScrollY = scroll.getScrollY();
+                playFeedback(btnPin, AudioManager.FX_KEYPRESS_STANDARD);
+                prefs.togglePinnedQuickSetting(item.id);
+                renderQuickSettingsPanel();
+            });
+            card.addView(btnPin);
+
+            list.addView(card);
+        }
+
+        scroll.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scrollHost.addView(scroll);
+        settingsPanel.addView(scrollHost);
+        if (quickSettingsScrollY > 0) {
+            final int targetY = quickSettingsScrollY;
+            scroll.post(() -> scroll.scrollTo(0, targetY));
+        }
+    }
+
+    private void renderClipboardPanel() {
+        if (clipboardPanel == null) return;
+        clipboardPanel.setClipChildren(true);
+        clipboardPanel.setClipToPadding(true);
+        clipboardPanel.removeAllViews();
+
+        boolean dark = prefs.isEffectiveDark(this);
+        boolean isFa = KeyboardLayouts.isRtlLanguage(prefs.getLanguage());
+        int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
+        int subColor = dark ? Color.parseColor("#AEAEB2") : Color.parseColor("#636366");
+        int accent = getAccentColor();
+        Typeface activeTf = getActiveTypeface(isFa);
+
+        // Top iOS grabber pill
+        View grabber = new View(this);
+        GradientDrawable gBg = new GradientDrawable();
+        gBg.setCornerRadius(dp(3));
+        gBg.setColor(dark ? Color.parseColor("#55FFFFFF") : Color.parseColor("#44000000"));
+        grabber.setBackground(gBg);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(38), dp(4));
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.topMargin = dp(2);
+        glp.bottomMargin = dp(6);
+        grabber.setLayoutParams(glp);
+        clipboardPanel.addView(grabber);
+
+        List<ClipboardStore.ClipItem> items = clipboardStore != null ? clipboardStore.getItems() : new ArrayList<>();
+
+        // Header: Title (X/10) + Clear Unpinned + Close
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
+        hlp.bottomMargin = dp(6);
+        header.setLayoutParams(hlp);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(isFa
+                ? ("کلیپ‌بورد (" + items.size() + "/۱۰)")
+                : ("Clipboard (" + items.size() + "/10)"));
+        tvTitle.setTextColor(textColor);
+        tvTitle.setTypeface(activeTf, Typeface.BOLD);
+        tvTitle.setTextSize(14.5f);
+        tvTitle.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(tvTitle);
+
+        boolean hasUnpinned = false;
+        for (ClipboardStore.ClipItem ci : items) {
+            if (!ci.pinned) { hasUnpinned = true; break; }
+        }
+        if (hasUnpinned) {
+            TextView btnClear = new TextView(this);
+            btnClear.setText(isFa ? "پاک کردن غیرپین‌ها" : "Clear unpinned");
+            btnClear.setTextColor(dark ? Color.parseColor("#FF6961") : Color.parseColor("#D70015"));
+            btnClear.setTypeface(activeTf, Typeface.BOLD);
+            btnClear.setTextSize(11f);
+            btnClear.setPadding(dp(10), dp(4), dp(10), dp(4));
+            GradientDrawable clrBg = new GradientDrawable();
+            clrBg.setCornerRadius(dp(14));
+            clrBg.setColor(dark ? Color.parseColor("#26FF453A") : Color.parseColor("#18FF3B30"));
+            btnClear.setBackground(clrBg);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.setMargins(dp(6), 0, dp(6), 0);
+            btnClear.setLayoutParams(clp);
+            attachSpringTap(btnClear, () -> {
+                playFeedback(btnClear, AudioManager.FX_KEYPRESS_DELETE);
+                if (clipboardStore != null) clipboardStore.clearUnpinned();
+                refreshClipboardPill();
+                renderClipboardPanel();
+            });
+            header.addView(btnClear);
+        }
+
+        TextView btnClose = new TextView(this);
+        btnClose.setText("✕");
+        btnClose.setTextColor(textColor);
+        btnClose.setTextSize(13.5f);
+        btnClose.setGravity(Gravity.CENTER);
+        btnClose.setBackground(makeIosCircleBadge(accent, false, dark));
+        btnClose.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
+        attachSpringTap(btnClose, () -> {
+            playFeedback(btnClose, AudioManager.FX_KEYPRESS_STANDARD);
+            isClipboardOpen = false;
+            renderAll(true);
+        });
+        header.addView(btnClose);
+        clipboardPanel.addView(header);
+
+        if (items.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(isFa
+                    ? "هنوز متنی کپی نشده است.\nتا ۱۰ متن اخیر اینجا ذخیره می‌شوند و موارد پین‌شده هرگز پاک نمی‌شوند."
+                    : "No copied text yet.\nUp to 10 recent items are saved here; pinned items stay permanently.");
+            empty.setTextColor(subColor);
+            empty.setTypeface(activeTf);
+            empty.setTextSize(12.5f);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(16), dp(44), dp(16), dp(20));
+            clipboardPanel.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            return;
+        }
+
+        FrameLayout scrollHost = new FrameLayout(this);
+        scrollHost.setClipChildren(true);
+        scrollHost.setClipToPadding(true);
+        scrollHost.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        scrollHost.setClipToOutline(true);
+        scrollHost.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        final ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipChildren(true);
+        scroll.setClipToPadding(true);
+        scroll.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        scroll.setClipToOutline(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setClipChildren(true);
+        list.setClipToPadding(true);
+        list.setPadding(0, dp(2), 0, dp(6));
+
+        for (int i = 0; i < items.size(); i++) {
+            final int idx = i;
+            final ClipboardStore.ClipItem item = items.get(i);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            card.setPadding(dp(10), dp(8), dp(8), dp(8));
+            card.setBackground(makeIosControlCard(dark, item.pinned, accent));
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cardLp.bottomMargin = dp(6);
+            card.setLayoutParams(cardLp);
+
+            // Text preview (tap to paste!)
+            TextView tvBody = new TextView(this);
+            tvBody.setText(item.text.replace('\n', ' '));
+            tvBody.setTextColor(textColor);
+            tvBody.setTypeface(activeTf);
+            tvBody.setTextSize(13f);
+            tvBody.setMaxLines(2);
+            tvBody.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (isFa) bLp.leftMargin = dp(6); else bLp.rightMargin = dp(6);
+            tvBody.setLayoutParams(bLp);
+            attachSpringTap(tvBody, false, () -> {
+                playFeedback(tvBody, AudioManager.FX_KEYPRESS_STANDARD);
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.commitText(item.text, 1);
+                isClipboardOpen = false;
                 renderAll(true);
-            }
-        };
+                updateSuggestions();
+            });
+            card.addView(tvBody);
 
-        for (int r = 0; r < 3; r++) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-            rlp.topMargin = dp(3);
-            rlp.bottomMargin = dp(3);
-            row.setLayoutParams(rlp);
+            // Pin / Unpin button
+            TextView btnPin = new TextView(this);
+            btnPin.setText("📌");
+            btnPin.setTextSize(13f);
+            btnPin.setGravity(Gravity.CENTER);
+            btnPin.setAlpha(item.pinned ? 1f : 0.42f);
+            btnPin.setBackground(makeIosCircleBadge(accent, item.pinned, dark));
+            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+            pLp.setMargins(dp(3), 0, dp(3), 0);
+            btnPin.setLayoutParams(pLp);
+            attachSpringTap(btnPin, false, () -> {
+                clipboardScrollY = scroll.getScrollY();
+                playFeedback(btnPin, AudioManager.FX_KEYPRESS_STANDARD);
+                if (clipboardStore != null) clipboardStore.togglePin(idx);
+                renderClipboardPanel();
+            });
+            card.addView(btnPin);
 
-            for (int c = 0; c < 4; c++) {
-                final int idx = r * 4 + c;
-                boolean on = activeFlags[idx];
-                LinearLayout tile = new LinearLayout(this);
-                tile.setOrientation(LinearLayout.VERTICAL);
-                tile.setGravity(Gravity.CENTER);
-                tile.setClickable(true);
-                tile.setFocusable(true);
-                tile.setPadding(dp(4), dp(5), dp(4), dp(5));
-                tile.setBackground(on ? makeSuggestionPillDrawable(dark, true) : makeKeyGlassDrawable(dark, false, true));
+            // Delete single item button
+            TextView btnDel = new TextView(this);
+            btnDel.setText("✕");
+            btnDel.setTextColor(subColor);
+            btnDel.setTextSize(12f);
+            btnDel.setGravity(Gravity.CENTER);
+            btnDel.setBackground(makeIosCircleBadge(accent, false, dark));
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            dLp.setMargins(dp(2), 0, dp(2), 0);
+            btnDel.setLayoutParams(dLp);
+            attachSpringTap(btnDel, false, () -> {
+                clipboardScrollY = scroll.getScrollY();
+                playFeedback(btnDel, AudioManager.FX_KEYPRESS_DELETE);
+                if (clipboardStore != null) clipboardStore.deleteAt(idx);
+                refreshClipboardPill();
+                renderClipboardPanel();
+            });
+            card.addView(btnDel);
 
-                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-                tlp.leftMargin = dp(3);
-                tlp.rightMargin = dp(3);
-                tile.setLayoutParams(tlp);
+            list.addView(card);
+        }
 
-                ImageView iv = new ImageView(this);
-                iv.setImageResource(icons[idx]);
-                iv.setColorFilter(on ? getAccentColor() : iconTint);
-                iv.setLayoutParams(new LinearLayout.LayoutParams(dp(21), dp(21)));
-                tile.addView(iv);
-
-                TextView tv = new TextView(this);
-                tv.setText(labels[idx]);
-                tv.setTextColor(on ? textColor : subColor);
-                tv.setTypeface(activeTf, on ? Typeface.BOLD : Typeface.NORMAL);
-                tv.setTextSize(10.5f);
-                tv.setSingleLine(true);
-                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                tv.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams lbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lbp.topMargin = dp(4);
-                tv.setLayoutParams(lbp);
-                tile.addView(tv);
-
-                attachSpringTap(tile, () -> {
-                    playFeedback(tile, AudioManager.FX_KEYPRESS_STANDARD);
-                    actions[idx].run();
-                    if (isSettingsOpen) renderQuickSettingsPanel();
-                });
-
-                row.addView(tile);
-            }
-            settingsPanel.addView(row);
+        scroll.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scrollHost.addView(scroll);
+        clipboardPanel.addView(scrollHost);
+        if (clipboardScrollY > 0) {
+            final int targetY = clipboardScrollY;
+            scroll.post(() -> scroll.scrollTo(0, targetY));
         }
     }
 
     private void renderEmojiPanel() {
-        boolean dark = isKeyboardDark();
+        boolean dark = prefs.isEffectiveDark(this);
         boolean isFa = prefs.getLanguage().equals("fa");
         int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
         int subTextColor = dark ? Color.parseColor("#B8FFFFFF") : Color.parseColor("#6A6F7D");
@@ -1753,7 +2458,7 @@ public class IOS27InputMethodService extends InputMethodService {
     }
 
     private void renderNumpad(boolean animateTransition) {
-        boolean dark = isKeyboardDark();
+        boolean dark = prefs.isEffectiveDark(this);
         int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
         int iconTint = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
         int pillBg = dark ? R.drawable.bg_pill_key_dark : R.drawable.bg_pill_key_light;
@@ -1761,7 +2466,7 @@ public class IOS27InputMethodService extends InputMethodService {
 
         float sc = sizeScale();
         float ks = keyHeightScale();
-        float fs = fontScalePref();
+        float fs = fontScalePref() * ("ios272".equals(prefs.getThemeMode()) ? 1.04f : ("ios273".equals(prefs.getThemeMode()) ? 0.96f : 1.0f));
         int keyHeight = dp(Math.round(52 * sc * Math.max(0.82f, Math.min(1.22f, ks))));
         int marginH = dp(Math.max(1.5f, 4.5f - (ks - 0.75f) * 5.0f));
         int marginV = dp(Math.max(1.5f, 4.5f - (ks - 0.75f) * 4.5f));
@@ -1869,13 +2574,9 @@ public class IOS27InputMethodService extends InputMethodService {
     }
 
     private void renderAll(boolean animateTransition) {
-        boolean dark = isKeyboardDark();
-        boolean d272 = isDesign272();
-        boolean d273 = isDesign273();
-        boolean dDark = isDesignDark();
-        boolean customDesign = d272 || d273 || dDark;
-        int textColor = dark ? Color.WHITE : ((d272 || d273) ? Color.parseColor("#111113") : Color.parseColor("#1C1C1E"));
-        int iconTint = dark ? Color.WHITE : ((d272 || d273) ? Color.parseColor("#111113") : Color.parseColor("#1C1C1E"));
+        boolean dark = prefs.isEffectiveDark(this);
+        int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
+        int iconTint = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
         int pillBg = dark ? R.drawable.bg_pill_key_dark : R.drawable.bg_pill_key_light;
         int spaceBg = dark ? R.drawable.bg_space_pill_dark : R.drawable.bg_space_pill_light;
         int floatBg = dark ? R.drawable.bg_floating_key_dark : R.drawable.bg_floating_key_light;
@@ -1888,29 +2589,34 @@ public class IOS27InputMethodService extends InputMethodService {
         int scaledKeyHeight = dp(Math.round(44 * combinedKeyH));
         int numRowHeight = dp(Math.round(35 * combinedKeyH));
 
-        rootView.setBackground(makeTrayDrawable(dark));
-        int glass = prefs.getGlassIntensity();
-        if (rootView.getBackground() != null) {
-            if (d272 || d273) {
-                rootView.getBackground().mutate().setAlpha(252);
-            } else if (dDark) {
-                int darkAlpha = Math.round(255 * (0.90f - (glass / 100f) * 0.30f));
-                rootView.getBackground().mutate().setAlpha(Math.max(148, Math.min(232, darkAlpha)));
-            } else {
-                int bgAlpha = Math.round(255 * (0.96f - (glass / 100f) * 0.44f));
-                rootView.getBackground().mutate().setAlpha(Math.max(115, Math.min(244, bgAlpha)));
+        boolean hasCustomBgPhoto = syncCustomBackground(dark);
+        if (hasCustomBgPhoto) {
+            rootView.setBackgroundColor(Color.TRANSPARENT);
+        } else {
+            rootView.setBackground(makeTrayDrawable(dark));
+            int tintPct = prefs.getGlassTint();
+            int blurPct = prefs.getBlurAmount();
+            float baseAlpha = 0.96f - (blurPct / 100f) * 0.44f;
+            float tintShift = (tintPct - 50) / 50f * 0.34f;
+            int bgAlpha = Math.round(255 * Math.max(0.18f, Math.min(0.98f, baseAlpha + tintShift)));
+            if (rootView.getBackground() != null) {
+                int finalAlpha = prefs.isIos27WhiteTheme() ? Math.max(225, Math.min(255, bgAlpha + 60)) : Math.max(46, Math.min(250, bgAlpha));
+                rootView.getBackground().mutate().setAlpha(finalAlpha);
             }
         }
 
-        // Top quick settings gear & numpad icons
+        // Top quick settings gear, clipboard & numpad icons (all borderless unless active)
         if (btnQuickSettings != null) {
             if (isSettingsOpen) btnQuickSettings.setBackground(makeAccentDrawable(14f));
             else btnQuickSettings.setBackgroundResource(floatBg);
             btnQuickSettings.setColorFilter(isSettingsOpen ? Color.WHITE : iconTint);
         }
+        refreshClipboardPill();
         if (isNumpadMode) btnQuickNumpad.setBackground(makeAccentDrawable(14f)); else btnQuickNumpad.setBackgroundResource(floatBg);
         btnQuickNumpad.setImageResource(isNumpadMode ? R.drawable.ic_keyboard : R.drawable.ic_numpad);
         btnQuickNumpad.setColorFilter(isNumpadMode ? Color.WHITE : iconTint);
+
+
 
         // Scale bottom bar
         for (int i = 0; i < bottomBar.getChildCount(); i++) {
@@ -1920,7 +2626,8 @@ public class IOS27InputMethodService extends InputMethodService {
             child.setLayoutParams(clp);
         }
 
-        boolean bottomBorders = prefs.isBottomRowBordersEnabled() || customDesign;
+        boolean ios27White = prefs.isIos27WhiteTheme();
+        boolean bottomBorders = prefs.isBottomRowBordersEnabled() || ios27White;
         if (bottomBorders) {
             btnMode.setBackground(makeKeyGlassDrawable(dark, false, true));
             btnEmoji.setBackground(makeKeyGlassDrawable(dark, false, true));
@@ -1933,21 +2640,22 @@ public class IOS27InputMethodService extends InputMethodService {
         btnMode.setTextColor(textColor);
         btnEmoji.setColorFilter(iconTint);
         btnLang.setColorFilter(iconTint);
-        btnLang.setVisibility(dDark ? View.GONE : View.VISIBLE);
 
         for (int i = 0; i < bottomBar.getChildCount(); i++) {
             View child = bottomBar.getChildAt(i);
             if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) child.getLayoutParams();
-                int m = bottomBorders ? dp(2.5f) : (child.getId() == R.id.btnSpace ? dp(2) : dp(1));
+                int m = bottomBorders ? dp(2) : (child.getId() == R.id.btnSpace ? dp(2) : dp(1));
                 blp.leftMargin = m;
                 blp.rightMargin = m;
                 child.setLayoutParams(blp);
             }
         }
 
-        boolean isFa = prefs.getLanguage().equals("fa");
-        Typeface activeTf = getActiveTypeface(isFa);
+        String curLang = prefs.getLanguage();
+        boolean isFa = "fa".equals(curLang);
+        boolean isRtl = KeyboardLayouts.isRtlLanguage(curLang);
+        Typeface activeTf = getActiveTypeface(isRtl);
         float bottomFontScale = fs;
 
         btnMode.setTypeface(activeTf);
@@ -1958,7 +2666,7 @@ public class IOS27InputMethodService extends InputMethodService {
         btnSpace.setTypeface(activeTf);
         btnSpace.setTextSize(14f * bottomFontScale);
 
-        btnZwnj.setVisibility(isFa ? View.VISIBLE : View.GONE);
+        btnZwnj.setVisibility((isFa || "ku".equals(curLang)) ? View.VISIBLE : View.GONE);
         btnZwnj.setBackground(makeKeyGlassDrawable(dark, false, true));
         btnZwnj.setColorFilter(iconTint);
 
@@ -1971,24 +2679,8 @@ public class IOS27InputMethodService extends InputMethodService {
         btnPeriod.setTypeface(activeTf);
         btnPeriod.setTextSize(24f * bottomFontScale);
 
-        boolean isSearchAction = false;
-        EditorInfo curInfo = getCurrentInputEditorInfo();
-        if (curInfo != null) {
-            int act = curInfo.imeOptions & EditorInfo.IME_MASK_ACTION;
-            isSearchAction = (act == EditorInfo.IME_ACTION_SEARCH);
-        }
-        ivReturnIcon.setImageResource(isSearchAction && dDark ? R.drawable.ic_search : R.drawable.ic_return);
-
-        if (dDark) {
-            btnReturn.setBackground(makeDarkBlueActionDrawable(13f));
-            tvReturnLabel.setTextColor(Color.WHITE);
-            ivReturnIcon.setColorFilter(Color.WHITE);
-        } else if (d272 || d273) {
-            btnReturn.setBackground(makeKeyGlassDrawable(false, false, true));
-            tvReturnLabel.setTextColor(textColor);
-            ivReturnIcon.setColorFilter(iconTint);
-        } else if ("gboard".equals(layoutStyle)) {
-            btnReturn.setBackground(makeAccentDrawable(18f));
+        if (prefs.isColoredReturnEnabled() && !ios27White) {
+            btnReturn.setBackground(makeAccentDrawable(getLayoutCornerRadiusDp()));
             tvReturnLabel.setTextColor(Color.WHITE);
             ivReturnIcon.setColorFilter(Color.WHITE);
         } else if (bottomBorders || "samsung".equals(layoutStyle) || "sony".equals(layoutStyle)) {
@@ -2005,14 +2697,32 @@ public class IOS27InputMethodService extends InputMethodService {
 
         tvClipboardLabel.setTypeface(activeTf);
 
-        if (dDark) {
-            btnMode.setText(currentMode.equals("alpha") ? (isFa ? "۱۲۳" : "#+=") : (isFa ? "ابپ" : "ABC"));
-        } else if (d272 || d273) {
-            btnMode.setText(currentMode.equals("alpha") ? (isFa ? "۱۲۳" : "123") : (isFa ? "ابپ" : "ABC"));
-        } else {
-            btnMode.setText(currentMode.equals("alpha") ? (isFa ? "۱۲۳" : "A/a") : (isFa ? "ابپ" : "ABC"));
+        btnMode.setText(currentMode.equals("alpha") ? (isRtl ? KeyboardLayouts.getModeNumLabel(curLang) : "A/a") : KeyboardLayouts.getModeAlphaLabel(curLang));
+        btnSpace.setText(KeyboardLayouts.getSpaceLabel(curLang));
+
+        if (isClipboardOpen) {
+            suggestionStrip.setVisibility(View.VISIBLE);
+            suggestionsContainer.setVisibility(View.INVISIBLE);
+            btnQuickNumpad.setVisibility(View.GONE);
+            if (swipeOverlay != null) swipeOverlay.setVisibility(View.GONE);
+            rowsContainer.setVisibility(View.GONE);
+            emojiPanel.setVisibility(View.GONE);
+            if (settingsPanel != null) settingsPanel.setVisibility(View.GONE);
+            numpadContainer.setVisibility(View.GONE);
+            bottomBar.setVisibility(View.GONE);
+            if (clipboardPanel != null) {
+                clipboardPanel.setVisibility(View.VISIBLE);
+                if (animateTransition) {
+                    clipboardPanel.setAlpha(0f);
+                    clipboardPanel.setTranslationY(dp(10));
+                    clipboardPanel.setScaleY(0.97f);
+                    clipboardPanel.animate().alpha(1f).translationY(0f).scaleY(1f).setDuration(220).setInterpolator(smoothInterpolator).withLayer().start();
+                }
+            }
+            return;
+        } else if (clipboardPanel != null) {
+            clipboardPanel.setVisibility(View.GONE);
         }
-        btnSpace.setText(dDark && !isFa ? "" : (isFa ? "فاصله" : "space"));
 
         if (isSettingsOpen) {
             suggestionStrip.setVisibility(View.VISIBLE);
@@ -2021,9 +2731,9 @@ public class IOS27InputMethodService extends InputMethodService {
             if (swipeOverlay != null) swipeOverlay.setVisibility(View.GONE);
             rowsContainer.setVisibility(View.GONE);
             emojiPanel.setVisibility(View.GONE);
+            if (clipboardPanel != null) clipboardPanel.setVisibility(View.GONE);
             numpadContainer.setVisibility(View.GONE);
             bottomBar.setVisibility(View.GONE);
-            if (bottomChin != null) bottomChin.setVisibility(View.GONE);
             if (settingsPanel != null) {
                 settingsPanel.setVisibility(View.VISIBLE);
                 if (animateTransition) {
@@ -2046,7 +2756,6 @@ public class IOS27InputMethodService extends InputMethodService {
             rowsContainer.setVisibility(View.GONE);
             emojiPanel.setVisibility(View.GONE);
             bottomBar.setVisibility(View.GONE);
-            if (bottomChin != null) bottomChin.setVisibility(View.GONE);
             numpadContainer.setVisibility(View.VISIBLE);
             renderNumpad(animateTransition);
             return;
@@ -2059,7 +2768,6 @@ public class IOS27InputMethodService extends InputMethodService {
             if (swipeOverlay != null) swipeOverlay.setVisibility(View.GONE);
             rowsContainer.setVisibility(View.GONE);
             bottomBar.setVisibility(View.GONE);
-            if (bottomChin != null) bottomChin.setVisibility(View.GONE);
             emojiPanel.setVisibility(View.VISIBLE);
             if (animateTransition) {
                 emojiPanel.setAlpha(0f);
@@ -2081,7 +2789,6 @@ public class IOS27InputMethodService extends InputMethodService {
             if (swipeOverlay != null) swipeOverlay.setVisibility(View.VISIBLE);
             rowsContainer.setVisibility(View.VISIBLE);
             bottomBar.setVisibility(View.VISIBLE);
-            if (bottomChin != null) bottomChin.setVisibility(dDark ? View.VISIBLE : View.GONE);
             emojiPanel.setVisibility(View.GONE);
         }
 
@@ -2101,7 +2808,8 @@ public class IOS27InputMethodService extends InputMethodService {
 
         // 1. Dedicated Number Row (if enabled and in alpha mode)
         if (prefs.isNumberRowEnabled() && currentMode.equals("alpha")) {
-            String[] numRow = isFa ? KeyboardLayouts.NUMBER_ROW_FA : KeyboardLayouts.NUMBER_ROW_EN;
+            String[] numRow = (isFa || "ku".equals(curLang) || "ur".equals(curLang)) ? KeyboardLayouts.NUMBER_ROW_FA
+                : ("ar".equals(curLang) ? KeyboardLayouts.NUMBER_ROW_AR : KeyboardLayouts.NUMBER_ROW_EN);
             LinearLayout numLayout = new LinearLayout(this);
             numLayout.setOrientation(LinearLayout.HORIZONTAL);
             numLayout.setGravity(Gravity.CENTER);
@@ -2126,13 +2834,7 @@ public class IOS27InputMethodService extends InputMethodService {
                 btn.setMinimumHeight(0);
                 btn.setTypeface(activeTf);
                 btn.setTextColor(textColor);
-                if (dDark) {
-                    btn.setBackground(makeDarkLiquidGlassKey(false, false, 18f));
-                } else if (d272 || d273) {
-                    btn.setBackground(makeKeyGlassDrawable(false, false, false));
-                } else {
-                    btn.setBackgroundResource(pillBg);
-                }
+                btn.setBackgroundResource(pillBg);
                 btn.setTextSize(15.5f * fontScale);
                 btn.setText(digit);
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, numRowHeight, 1f);
@@ -2169,34 +2871,14 @@ public class IOS27InputMethodService extends InputMethodService {
             rowsContainer.addView(numLayout);
         }
 
-        // 2. Main Letter / Symbol Rows
+        // 2. Main Letter / Symbol Rows (supports all 30 languages!)
         String[][] rows;
-        if (isFa) {
-            if (currentMode.equals("alpha")) {
-                if (isShift) {
-                    rows = KeyboardLayouts.FA_ALPHA_SHIFT;
-                } else if ("gboard".equals(layoutStyle)) {
-                    rows = KeyboardLayouts.FA_ALPHA_GBOARD;
-                } else if ("samsung".equals(layoutStyle)) {
-                    rows = KeyboardLayouts.FA_ALPHA_SAMSUNG;
-                } else if ("sony".equals(layoutStyle)) {
-                    rows = KeyboardLayouts.FA_ALPHA_SONY;
-                } else {
-                    rows = KeyboardLayouts.FA_ALPHA;
-                }
-            } else if (currentMode.equals("num")) {
-                rows = KeyboardLayouts.FA_NUM;
-            } else {
-                rows = KeyboardLayouts.FA_SYM;
-            }
+        if (currentMode.equals("num")) {
+            rows = isRtl ? ("ar".equals(curLang) ? KeyboardLayouts.AR_NUM : KeyboardLayouts.FA_NUM) : KeyboardLayouts.EN_NUM;
+        } else if (currentMode.equals("sym")) {
+            rows = isRtl ? KeyboardLayouts.FA_SYM : KeyboardLayouts.EN_SYM;
         } else {
-            if (currentMode.equals("alpha")) {
-                rows = KeyboardLayouts.EN_ALPHA;
-            } else if (currentMode.equals("num")) {
-                rows = KeyboardLayouts.EN_NUM;
-            } else {
-                rows = KeyboardLayouts.EN_SYM;
-            }
+            rows = KeyboardLayouts.getAlphaRowsForLanguage(curLang, layoutStyle, isShift);
         }
 
         for (int rowIndex = 0; rowIndex < rows.length; rowIndex++) {
@@ -2231,12 +2913,9 @@ public class IOS27InputMethodService extends InputMethodService {
                 lp.rightMargin = marginH;
 
                 if (raw.equals("SHIFT")) {
+                    // Clean Shift arrow: NO blue border/fill when touched or active; only the arrow color changes & arrow is slightly larger!
                     ImageButton btn = createIconKey(lp, floatBg);
-                    if (dDark) {
-                        btn.setBackground((isShift || isCaps) ? makeDarkBlueActionDrawable(13f) : makeKeyGlassDrawable(true, false, true));
-                    } else if (d272 || d273) {
-                        btn.setBackground(makeKeyGlassDrawable(false, false, true));
-                    } else if (!"ios".equals(layoutStyle)) {
+                    if (bottomBorders || !"ios".equals(layoutStyle)) {
                         btn.setBackground(makeKeyGlassDrawable(dark, false, true));
                     }
                     int shiftPad = dp(7);
@@ -2244,13 +2923,9 @@ public class IOS27InputMethodService extends InputMethodService {
                     btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     int resId = isCaps ? R.drawable.ic_capslock : (isShift ? R.drawable.ic_shift_fill : R.drawable.ic_shift);
                     btn.setImageResource(resId);
-                    if (dDark) {
-                        btn.setColorFilter(Color.WHITE);
-                    } else {
-                        btn.setColorFilter((isShift || isCaps) ? getAccentColor() : iconTint);
-                    }
+                    btn.setColorFilter((isShift || isCaps) ? getAccentColor() : iconTint);
                     attachSpringTap(btn, false, () -> {
-                        playFeedback(btn, AudioManager.FX_KEYPRESS_STANDARD);
+                        playFeedback(btn, AudioManager.FX_KEYPRESS_SPACEBAR);
                         long now = System.currentTimeMillis();
                         if (!isFa && now - lastShiftTime < 350 && isShift) {
                             isCaps = true;
@@ -2263,15 +2938,15 @@ public class IOS27InputMethodService extends InputMethodService {
                     });
                     rowLayout.addView(btn);
                 } else if (raw.equals("BACKSPACE")) {
+                    // Borderless floating Backspace SVG icon
                     ImageButton btn = createIconKey(lp, floatBg);
-                    if (customDesign || !"ios".equals(layoutStyle)) btn.setBackground(makeKeyGlassDrawable(dark, false, true));
+                    if (bottomBorders || !"ios".equals(layoutStyle)) btn.setBackground(makeKeyGlassDrawable(dark, false, true));
                     btn.setImageResource(R.drawable.ic_backspace);
                     btn.setColorFilter(iconTint);
                     attachBackspaceTouch(btn);
                     rowLayout.addView(btn);
                 } else if (raw.equals("ZWNJ")) {
                     ImageButton btn = createIconKey(lp, pillBg);
-                    if (customDesign) btn.setBackground(makeKeyGlassDrawable(dark, false, true));
                     btn.setImageResource(R.drawable.ic_zwnj);
                     btn.setColorFilter(iconTint);
                     attachSpringTap(btn, () -> {
@@ -2294,10 +2969,9 @@ public class IOS27InputMethodService extends InputMethodService {
                     btn.setLayoutParams(lp);
 
                     if (raw.equals("SYM") || raw.equals("NUM")) {
-                        if (customDesign) btn.setBackground(makeKeyGlassDrawable(dark, false, true));
-                        else btn.setBackgroundResource(floatBg);
+                        btn.setBackgroundResource(floatBg);
                         btn.setTextSize(13.5f * fontScale);
-                        btn.setText(raw.equals("SYM") ? "#+=" : (isFa ? "۱۲۳" : "123"));
+                        btn.setText(raw.equals("SYM") ? "=\\<" : KeyboardLayouts.getModeNumLabel(curLang));
                         attachSpringTap(btn, () -> {
                             playFeedback(btn, AudioManager.FX_KEYPRESS_STANDARD);
                             currentMode = raw.equals("SYM") ? "sym" : "num";
@@ -2313,27 +2987,30 @@ public class IOS27InputMethodService extends InputMethodService {
                             if (ic != null) ic.commitText("\u200C", 1);
                         });
                     } else {
-                        final String label = (!isFa && currentMode.equals("alpha") && (isShift || isCaps))
-                            ? raw.toUpperCase(Locale.US)
+                        final String label = (!isRtl && currentMode.equals("alpha") && (isShift || isCaps))
+                            ? ("tr".equals(curLang) ? raw.toUpperCase(new Locale("tr", "TR")) : raw.toUpperCase(Locale.ROOT))
                             : raw;
                         btn.setBackground(makeKeyGlassDrawable(dark, false, false));
-                        btn.setTextSize((isFa ? 17.5f : 19f) * fontScale);
+                        btn.setTextSize((isRtl ? 17.5f : ("ru".equals(curLang) || "tr".equals(curLang) || "de".equals(curLang) ? 17.8f : 19f)) * fontScale);
                         btn.setText(label);
                         if (currentMode.equals("alpha")) btn.setTag("SWIPE_KEY");
 
                         final String[] alts = KeyboardLayouts.ALTERNATES.get(raw);
                         final boolean[] longPressed = {false};
                         final String[] pendingSingleAlt = {null};
+                        final float[] lastRawX = {0f};
                         final Runnable lpRun = () -> {
                             if (alts != null) {
                                 longPressed[0] = true;
+                                if (btn.getParent() != null) btn.getParent().requestDisallowInterceptTouchEvent(true);
+                                if (swipeOverlay != null) swipeOverlay.setAltPopupActive(true);
                                 if (alts.length == 1) {
                                     pendingSingleAlt[0] = alts[0];
                                     playFeedback(btn, AudioManager.FX_KEYPRESS_STANDARD);
                                     showKeyPreview(btn, alts[0]);
                                 } else {
                                     hideKeyPreview();
-                                    showAlternatePopup(btn, alts);
+                                    showAlternatePopup(btn, alts, lastRawX[0]);
                                 }
                             }
                         };
@@ -2342,24 +3019,34 @@ public class IOS27InputMethodService extends InputMethodService {
                         btn.setOnTouchListener((v, event) -> {
                             switch (event.getActionMasked()) {
                                 case MotionEvent.ACTION_DOWN:
+                                    dismissAlternatePopup();
                                     longPressed[0] = false;
                                     pendingSingleAlt[0] = null;
                                     downXY[0] = event.getX();
                                     downXY[1] = event.getY();
+                                    lastRawX[0] = event.getRawX();
                                     v.setPressed(true);
                                     animatePressDown(v, 1.07f);
                                     playFeedback(v, AudioManager.FX_KEYPRESS_STANDARD);
                                     triggerLightEffectForView(v);
                                     showKeyPreview(v, label);
-                                    if (alts != null) handler.postDelayed(lpRun, 320);
+                                    if (alts != null) handler.postDelayed(lpRun, 280);
                                     return true;
                                 case MotionEvent.ACTION_MOVE:
-                                    if (Math.hypot(event.getX() - downXY[0], event.getY() - downXY[1]) > dp(12)) {
+                                    lastRawX[0] = event.getRawX();
+                                    if (longPressed[0] && altPopup != null && altPopup.isShowing()) {
+                                        if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                                        updateAltPopupSelection(event.getRawX());
+                                        return true;
+                                    }
+                                    if (Math.hypot(event.getX() - downXY[0], event.getY() - downXY[1]) > dp(16)) {
                                         handler.removeCallbacks(lpRun);
                                     }
                                     return true;
                                 case MotionEvent.ACTION_UP:
                                     handler.removeCallbacks(lpRun);
+                                    if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(false);
+                                    if (swipeOverlay != null) swipeOverlay.setAltPopupActive(false);
                                     v.setPressed(false);
                                     animateSpringRelease(v);
                                     hideKeyPreview();
@@ -2370,12 +3057,23 @@ public class IOS27InputMethodService extends InputMethodService {
                                         if (ic != null) ic.commitText(pendingSingleAlt[0], 1);
                                         pendingSingleAlt[0] = null;
                                         updateSuggestions();
+                                    } else if (longPressed[0] && altPopup != null && altPopup.isShowing()) {
+                                        int idx = altSelectedIndex >= 0 ? altSelectedIndex : 0;
+                                        if (altPopupChars != null && idx < altPopupChars.length) {
+                                            String chosen = altPopupChars[idx];
+                                            playFeedback(v, AudioManager.FX_KEYPRESS_STANDARD);
+                                            InputConnection ic = getCurrentInputConnection();
+                                            if (ic != null) ic.commitText(chosen, 1);
+                                        }
+                                        dismissAlternatePopup();
+                                        updateSuggestions();
                                     } else if (!longPressed[0]) {
                                         InputConnection ic = getCurrentInputConnection();
                                         lastSwipeAlts = null;
                                         lastSwipeCommitted = null;
+                                        clearPendingUndo();
                                         if (ic != null) ic.commitText(label, 1);
-                                        if (!isFa && isShift && !isCaps) {
+                                        if (isShift && !isCaps) {
                                             isShift = false;
                                             renderAll(false);
                                         }
@@ -2384,9 +3082,12 @@ public class IOS27InputMethodService extends InputMethodService {
                                     return true;
                                 case MotionEvent.ACTION_CANCEL:
                                     handler.removeCallbacks(lpRun);
+                                    if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(false);
+                                    if (swipeOverlay != null) swipeOverlay.setAltPopupActive(false);
                                     v.setPressed(false);
                                     animateSpringRelease(v);
                                     hideKeyPreview();
+                                    dismissAlternatePopup();
                                     return true;
                             }
                             return false;
@@ -2457,71 +3158,192 @@ public class IOS27InputMethodService extends InputMethodService {
         if (ic == null) return;
         CharSequence sel = ic.getSelectedText(0);
         if (sel != null && sel.length() > 0) {
+            clearPendingUndo();
             ic.commitText("", 1);
+        } else if (lastAutoCorrectedFrom != null && lastAutoCorrectedTo != null && lastAutoCorrectTrailing != null) {
+            // Gboard-style one-tap Backspace Undo Autocorrect
+            String expected = lastAutoCorrectedTo + lastAutoCorrectTrailing;
+            CharSequence before = ic.getTextBeforeCursor(expected.length() + 2, 0);
+            if (before != null && before.toString().endsWith(expected)) {
+                ic.deleteSurroundingText(expected.length(), 0);
+                ic.commitText(lastAutoCorrectedFrom, 1);
+                WordEngine.recordAutocorrectUndo(this, lastAutoCorrectedFrom, lastAutoCorrectLang);
+                clearPendingUndo();
+                updateSuggestions();
+                return;
+            }
+            clearPendingUndo();
+            ic.deleteSurroundingText(1, 0);
         } else {
             ic.deleteSurroundingText(1, 0);
         }
         updateSuggestions();
     }
 
-    private void showAlternatePopup(View anchor, String[] alts) {
-        if (altPopup != null) altPopup.dismiss();
-        boolean dark = isKeyboardDark();
+    private void dismissAlternatePopup() {
+        try {
+            if (altPopup != null && altPopup.isShowing()) {
+                altPopup.dismiss();
+            }
+        } catch (Throwable ignored) {}
+        if (swipeOverlay != null) swipeOverlay.setAltPopupActive(false);
+        altPopup = null;
+        altPopupItems = null;
+        altPopupChars = null;
+        altSelectedIndex = -1;
+    }
+
+    private void highlightAltIndex(int bestIdx, boolean hapticTick) {
+        if (altPopupItems == null || bestIdx < 0 || bestIdx >= altPopupItems.length) return;
+        if (bestIdx == altSelectedIndex) return;
+        altSelectedIndex = bestIdx;
+        boolean dark = prefs.isEffectiveDark(this);
+        int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
+        int acc = getAccentColor();
+        for (int i = 0; i < altPopupItems.length; i++) {
+            TextView item = altPopupItems[i];
+            if (i == bestIdx) {
+                GradientDrawable sel = new GradientDrawable();
+                sel.setColor(acc);
+                sel.setCornerRadius(dp(11));
+                item.setBackground(sel);
+                item.setTextColor(Color.WHITE);
+            } else {
+                item.setBackground(null);
+                item.setTextColor(textColor);
+            }
+        }
+        if (hapticTick && prefs.isHapticEnabled() && rootView != null) {
+            rootView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
+    }
+
+    private void updateAltPopupSelection(float rawX) {
+        if (altPopupItems == null || altPopupItems.length == 0) return;
+        int bestIdx = 0;
+        float bestDist = Float.MAX_VALUE;
+        int[] loc = new int[2];
+        for (int i = 0; i < altPopupItems.length; i++) {
+            TextView item = altPopupItems[i];
+            float cx;
+            if (item.getWidth() > 0) {
+                item.getLocationOnScreen(loc);
+                cx = loc[0] + item.getWidth() * 0.5f;
+            } else {
+                int w = Math.max(dp(42), item.getMeasuredWidth());
+                cx = altPopupScreenLeft + dp(6) + i * w + w * 0.5f;
+            }
+            float dist = Math.abs(rawX - cx);
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestIdx = i;
+            }
+        }
+        highlightAltIndex(bestIdx, true);
+    }
+
+    private void showAlternatePopup(View anchor, String[] alts) { showAlternatePopup(anchor, alts, -1f); }
+
+    private void showAlternatePopup(View anchor, String[] alts, float fingerRawX) {
+        dismissAlternatePopup();
+        if (anchor == null || anchor.getWindowToken() == null || alts == null || alts.length == 0) return;
+        if (swipeOverlay != null) swipeOverlay.setAltPopupActive(true);
+        boolean dark = prefs.isEffectiveDark(this);
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.HORIZONTAL);
         container.setBackgroundResource(dark ? R.drawable.bg_popup_glass_dark : R.drawable.bg_popup_glass_light);
-        container.setPadding(dp(6), dp(4), dp(6), dp(4));
+        container.setPadding(dp(6), dp(5), dp(6), dp(5));
 
         int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
-        for (final String ch : alts) {
+        altPopupItems = new TextView[alts.length];
+        altPopupChars = alts;
+        altSelectedIndex = -1;
+
+        for (int i = 0; i < alts.length; i++) {
+            final String ch = alts[i];
             TextView tv = new TextView(this);
             tv.setText(ch);
-            tv.setTypeface(getActiveTypeface(prefs.getLanguage().equals("fa")));
-            tv.setTextSize(20f);
+            tv.setTypeface(getActiveTypeface(KeyboardLayouts.isRtlLanguage(prefs.getLanguage())));
+            tv.setTextSize(21f);
             tv.setTextColor(textColor);
             tv.setGravity(Gravity.CENTER);
-            tv.setPadding(dp(12), dp(6), dp(12), dp(6));
+            tv.setMinWidth(dp(42));
+            tv.setPadding(dp(12), dp(7), dp(12), dp(7));
             tv.setOnClickListener(v -> {
                 playFeedback(v, AudioManager.FX_KEYPRESS_STANDARD);
                 InputConnection ic = getCurrentInputConnection();
                 if (ic != null) ic.commitText(ch, 1);
-                if (altPopup != null) altPopup.dismiss();
+                dismissAlternatePopup();
+                updateSuggestions();
             });
+            altPopupItems[i] = tv;
             container.addView(tv);
         }
+
+        container.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        );
+        int popW = container.getMeasuredWidth();
+        int popH = container.getMeasuredHeight();
 
         altPopup = new PopupWindow(
             container,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            true
+            false
         );
-        altPopup.setElevation(20f);
+        altPopup.setTouchable(true);
+        altPopup.setOutsideTouchable(true);
+        altPopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        altPopup.setElevation(22f);
+
+        int[] anchorWin = new int[2];
+        int[] anchorScr = new int[2];
+        anchor.getLocationInWindow(anchorWin);
+        anchor.getLocationOnScreen(anchorScr);
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int x = anchorWin[0] + (anchor.getWidth() - popW) / 2;
+        x = Math.max(dp(8), Math.min(screenW - popW - dp(8), x));
+        int y = Math.max(dp(4), anchorWin[1] - popH - dp(8));
+        altPopupScreenLeft = (anchorScr[0] - anchorWin[0]) + x;
+
+        // Immediately pre-select the character right under the user's finger (Gboard style)
+        float targetRawX = fingerRawX > 0 ? fingerRawX : (anchorScr[0] + anchor.getWidth() * 0.5f);
+        updateAltPopupSelection(targetRawX);
+
         container.setAlpha(0f);
-        container.setScaleX(0.85f);
-        container.setScaleY(0.85f);
-        altPopup.showAsDropDown(anchor, -dp(16), -anchor.getHeight() - dp(54));
-        container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(110).setInterpolator(smoothInterpolator).start();
+        container.setScaleX(0.90f);
+        container.setScaleY(0.90f);
+        try {
+            altPopup.showAtLocation(rootView != null ? rootView : anchor, Gravity.NO_GRAVITY, x, y);
+            container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(95).setInterpolator(smoothInterpolator).start();
+        } catch (Throwable ignored) {
+            dismissAlternatePopup();
+        }
     }
 
     private void refreshClipboardPill() {
-        if (!prefs.isTopBarEnabled()) {
-            if (btnClipboardPaste != null) btnClipboardPaste.setVisibility(View.GONE);
+        if (btnClipboardPaste == null) return;
+        syncSystemClipToStore();
+        boolean show = prefs.isTopBarEnabled();
+        if (!show) {
+            btnClipboardPaste.setVisibility(View.GONE);
             return;
         }
-        boolean hasClip = false;
-        if (clipboardManager != null && clipboardManager.hasPrimaryClip()) {
-            ClipData clip = clipboardManager.getPrimaryClip();
-            if (clip != null && clip.getItemCount() > 0) {
-                CharSequence t = clip.getItemAt(0).coerceToText(this);
-                hasClip = t != null && t.toString().trim().length() > 0;
-            }
+        boolean dark = prefs.isEffectiveDark(this);
+        int floatBg = dark ? R.drawable.bg_floating_key_dark : R.drawable.bg_floating_key_light;
+        int iconTint = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
+        // Completely borderless like btnQuickSettings; only highlights while clipboard panel is actively open
+        if (isClipboardOpen) {
+            btnClipboardPaste.setBackground(makeAccentDrawable(14f));
+            if (ivClipboardIcon != null) ivClipboardIcon.setColorFilter(Color.WHITE);
+        } else {
+            btnClipboardPaste.setBackgroundResource(floatBg);
+            if (ivClipboardIcon != null) ivClipboardIcon.setColorFilter(iconTint);
         }
-        boolean dark = isKeyboardDark();
-        btnClipboardPaste.setBackground(makeAccentDrawable(14f));
-        if (ivClipboardIcon != null) ivClipboardIcon.setColorFilter(Color.WHITE);
         if (tvClipboardLabel != null) tvClipboardLabel.setVisibility(View.GONE);
-        btnClipboardPaste.setVisibility(hasClip ? View.VISIBLE : View.GONE);
+        btnClipboardPaste.setVisibility(View.VISIBLE);
     }
 
     private StateListDrawable makeSuggestionPillDrawable(boolean dark, boolean primary) {
@@ -2552,78 +3374,49 @@ public class IOS27InputMethodService extends InputMethodService {
         return sld;
     }
 
-    private StateListDrawable makeHairlineSuggestionDrawable(boolean dark) {
-        GradientDrawable norm = new GradientDrawable();
-        norm.setColor(Color.TRANSPARENT);
-        norm.setCornerRadius(dp(8));
-
-        GradientDrawable press = new GradientDrawable();
-        press.setColor(dark ? Color.parseColor("#2AFFFFFF") : Color.parseColor("#18000000"));
-        press.setCornerRadius(dp(8));
-
-        StateListDrawable sld = new StateListDrawable();
-        sld.addState(new int[]{android.R.attr.state_pressed}, press);
-        sld.addState(new int[]{}, norm);
-        return sld;
-    }
-
     private void updateSuggestions() {
         if (suggestionsContainer == null || isVoiceListening) return;
         suggestionsContainer.removeAllViews();
-        if (!prefs.isSuggestionsEnabled() || isEmojiOpen || isNumpadMode || isSettingsOpen) return;
+        if (!prefs.isSuggestionsEnabled() || isNoSuggestField || isEmojiOpen || isNumpadMode || isSettingsOpen || isClipboardOpen) {
+            if (!prefs.isTopBarEnabled() && suggestionStrip != null) {
+                suggestionStrip.setVisibility(View.GONE);
+            }
+            return;
+        }
 
-        boolean dark = isKeyboardDark();
-        boolean customDesign = isCustomDesign();
-        boolean isFa = prefs.getLanguage().equals("fa");
-        Typeface activeTf = getActiveTypeface(isFa);
+        boolean dark = prefs.isEffectiveDark(this);
+        String lang = prefs.getLanguage();
+        boolean isFa = "fa".equals(lang);
+        boolean isRtl = KeyboardLayouts.isRtlLanguage(lang);
+        Typeface activeTf = getActiveTypeface(isRtl);
         float fs = prefs.getFontSize() / 100f;
 
-        String beforeText = "";
         InputConnection ic = getCurrentInputConnection();
-        if (ic != null) {
-            CharSequence cs = ic.getTextBeforeCursor(80, 0);
-            if (cs != null) beforeText = cs.toString();
-        }
-
-        String currentWord = "";
-        String prevWord = "";
-        boolean endsWithSpace = beforeText.isEmpty() || Character.isWhitespace(beforeText.charAt(beforeText.length() - 1));
-        boolean endsWithPunct = false;
-        if (!endsWithSpace && !beforeText.isEmpty()) {
-            char lastC = beforeText.charAt(beforeText.length() - 1);
-            endsWithPunct = (lastC == '.' || lastC == ',' || lastC == '،' || lastC == '؟' || lastC == '?' || lastC == '!' || lastC == '؛' || lastC == ':');
-        }
-
-        if (endsWithSpace || endsWithPunct) {
-            String trimmed = beforeText.trim();
-            if (!trimmed.isEmpty()) {
-                int sp = Math.max(trimmed.lastIndexOf(' '), trimmed.lastIndexOf(10));
-                prevWord = sp >= 0 ? trimmed.substring(sp + 1) : trimmed;
-            }
-        } else {
-            int sp = Math.max(beforeText.lastIndexOf(' '), beforeText.lastIndexOf(10));
-            currentWord = sp >= 0 ? beforeText.substring(sp + 1) : beforeText;
-            if (sp > 0) {
-                String beforeCurr = beforeText.substring(0, sp).trim();
-                int prevSp = Math.max(beforeCurr.lastIndexOf(' '), beforeCurr.lastIndexOf(10));
-                prevWord = prevSp >= 0 ? beforeCurr.substring(prevSp + 1) : beforeCurr;
-            }
-        }
+        final WordContext wctx = extractWordContext(ic);
 
         List<String> suggestions;
-        final boolean replacingSwipe = (currentWord.isEmpty() && lastSwipeAlts != null && !lastSwipeAlts.isEmpty() && lastSwipeCommitted != null && prevWord.equals(lastSwipeCommitted));
+        boolean showVerbatimEscape = false;
+        String autoCorrectionCandidate = null;
+        final boolean replacingSwipe = (wctx.currentWord.isEmpty() && lastSwipeAlts != null
+                && !lastSwipeAlts.isEmpty() && lastSwipeCommitted != null && wctx.prev1.equals(lastSwipeCommitted));
+
         if (replacingSwipe) {
             suggestions = new ArrayList<>(lastSwipeAlts);
-            List<String> nextFill = WordEngine.getSuggestions("", prevWord, isFa);
-            for (String nf : nextFill) {
+            RealtimeLanguageEngine.PredictionResult nextRes = WordEngine.predict(this, "", wctx.prev1, wctx.prev2, lang);
+            for (String nf : nextRes.suggestions) {
                 if (suggestions.size() >= 3) break;
                 if (!suggestions.contains(nf)) suggestions.add(nf);
             }
         } else {
             lastSwipeAlts = null;
             lastSwipeCommitted = null;
-            suggestions = WordEngine.getSuggestions(currentWord, prevWord, isFa);
+            RealtimeLanguageEngine.PredictionResult res = WordEngine.predict(
+                    this, wctx.currentWord, wctx.prev1, wctx.prev2, lang);
+            suggestions = new ArrayList<>(res.suggestions);
+            autoCorrectionCandidate = res.autoCorrection;
+            showVerbatimEscape = res.showVerbatimEscape && prefs.isAutocorrectEnabled() && !wctx.currentWord.isEmpty();
         }
+
         if (suggestions.isEmpty()) {
             if (!prefs.isTopBarEnabled() && suggestionStrip != null) {
                 suggestionStrip.setVisibility(View.GONE);
@@ -2634,64 +3427,98 @@ public class IOS27InputMethodService extends InputMethodService {
             suggestionStrip.setVisibility(View.VISIBLE);
         }
 
-        final String finalCurr = currentWord;
-        final String finalPrev = prevWord;
-        final boolean needLeadingSpace = !beforeText.isEmpty() && endsWithPunct;
-        int textColor = dark ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
+        // Gboard-style 3-slot strip: when autocorrect is armed, place verbatim escape pill ("typed")
+        // on the first slot, bold highlighted autocorrect in the center slot, and 2nd alternative on the far slot!
+        final List<String> displayLabels = new ArrayList<>(3);
+        final List<String> commitWords = new ArrayList<>(3);
+        final List<Boolean> isVerbatimSlot = new ArrayList<>(3);
+        final List<Boolean> isPrimarySlot = new ArrayList<>(3);
 
-        // In RTL (Persian) show primary suggestion on the right, or natural reading order
-        suggestionsContainer.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        if (showVerbatimEscape && autoCorrectionCandidate != null) {
+            String verbatimLabel = isRtl ? ("«" + wctx.currentWord + "»") : ("\"" + wctx.currentWord + "\"");
+            displayLabels.add(verbatimLabel);
+            commitWords.add(wctx.currentWord);
+            isVerbatimSlot.add(true);
+            isPrimarySlot.add(false);
 
-        for (int i = 0; i < suggestions.size(); i++) {
-            final String word = suggestions.get(i);
-            final boolean isPrimary = (i == 0 && !finalCurr.isEmpty());
+            displayLabels.add(autoCorrectionCandidate);
+            commitWords.add(autoCorrectionCandidate);
+            isVerbatimSlot.add(false);
+            isPrimarySlot.add(true);
 
-            if (customDesign && i > 0) {
-                View sep = new View(this);
-                int sepColor = isDesignDark() ? Color.parseColor("#2EFFFFFF")
-                        : (isDesign273() ? Color.parseColor("#2A000000") : Color.parseColor("#18000000"));
-                sep.setBackgroundColor(sepColor);
-                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Math.max(1, dp(0.8f)), dp(16));
-                slp.gravity = Gravity.CENTER_VERTICAL;
-                sep.setLayoutParams(slp);
-                suggestionsContainer.addView(sep);
+            for (String s : suggestions) {
+                if (displayLabels.size() >= 3) break;
+                if (!s.equals(autoCorrectionCandidate) && !s.equals(wctx.currentWord)) {
+                    displayLabels.add(s);
+                    commitWords.add(s);
+                    isVerbatimSlot.add(false);
+                    isPrimarySlot.add(false);
+                }
             }
+        } else {
+            for (int i = 0; i < suggestions.size() && i < 3; i++) {
+                String w = suggestions.get(i);
+                displayLabels.add(w);
+                commitWords.add(w);
+                isVerbatimSlot.add(false);
+                isPrimarySlot.add(i == 0 && !wctx.currentWord.isEmpty());
+            }
+        }
+
+        final boolean needLeadingSpace = wctx.hasTextBefore && wctx.endsWithPunct;
+        int textColor = dark ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
+        int verbatimColor = dark ? Color.parseColor("#C7C7CC") : Color.parseColor("#636366");
+
+        suggestionsContainer.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+
+        for (int i = 0; i < displayLabels.size(); i++) {
+            final String label = displayLabels.get(i);
+            final String word = commitWords.get(i);
+            final boolean isVerbatim = isVerbatimSlot.get(i);
+            final boolean isPrimary = isPrimarySlot.get(i);
 
             TextView pill = new TextView(this);
-            pill.setText(word);
-            pill.setTextColor(textColor);
+            pill.setText(label);
+            pill.setTextColor(isVerbatim ? verbatimColor : textColor);
             pill.setTypeface(activeTf, isPrimary ? Typeface.BOLD : Typeface.NORMAL);
             pill.setTextSize(Math.max(12f, Math.min(16.5f, 13.8f * fs)));
             pill.setGravity(Gravity.CENTER);
             pill.setSingleLine(true);
             pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
             pill.setPadding(dp(8), 0, dp(8), 0);
-            pill.setBackground(customDesign ? makeHairlineSuggestionDrawable(dark) : makeSuggestionPillDrawable(dark, isPrimary));
+            pill.setBackground(makeSuggestionPillDrawable(dark, isPrimary));
             pill.setClickable(true);
             pill.setFocusable(true);
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(30), 1f);
-            lp.setMargins(customDesign ? dp(2) : dp(3), 0, customDesign ? dp(2) : dp(3), 0);
+            lp.setMargins(dp(3), 0, dp(3), 0);
             pill.setLayoutParams(lp);
 
             attachSpringTap(pill, () -> {
                 playFeedback(pill, AudioManager.FX_KEYPRESS_STANDARD);
                 InputConnection conn = getCurrentInputConnection();
                 if (conn != null) {
+                    clearPendingUndo();
+                    String trail = wctx.hasSpaceAfterWord ? "" : " ";
                     if (replacingSwipe && lastSwipeAlts != null && lastSwipeAlts.contains(word) && lastSwipeCommitted != null) {
                         conn.deleteSurroundingText(lastSwipeCommitted.length() + 1, 0);
                         conn.commitText(word + " ", 1);
                         lastSwipeAlts = null;
                         lastSwipeCommitted = null;
-                    } else if (!finalCurr.isEmpty()) {
-                        conn.deleteSurroundingText(finalCurr.length(), 0);
-                        conn.commitText(word + " ", 1);
+                    } else if (!wctx.currentWord.isEmpty()) {
+                        conn.deleteSurroundingText(wctx.beforeWordLen, wctx.afterWordLen);
+                        conn.commitText(word + trail, 1);
+                        if (isVerbatim) {
+                            WordEngine.recordAutocorrectUndo(this, word, lang);
+                        }
                     } else if (needLeadingSpace) {
-                        conn.commitText(" " + word + " ", 1);
+                        conn.commitText(" " + word + trail, 1);
                     } else {
-                        conn.commitText(word + " ", 1);
+                        conn.commitText(word + trail, 1);
                     }
-                    WordEngine.learnWord(this, finalPrev, word, isFa);
+                    if (!isNoSuggestField) {
+                        WordEngine.learnWord(this, wctx.prev2, wctx.prev1, word, lang);
+                    }
                 }
                 updateSuggestions();
             });
@@ -2706,11 +3533,14 @@ public class IOS27InputMethodService extends InputMethodService {
             int sid = sndTapId;
             if (soundFx == AudioManager.FX_KEYPRESS_DELETE) sid = sndDeleteId;
             else if (soundFx == AudioManager.FX_KEYPRESS_RETURN || soundFx == AudioManager.FX_KEYPRESS_SPACEBAR) sid = sndModId;
-            if (iosSoundPool != null && sid != 0) {
-                float rate = 0.985f + (float) (Math.random() * 0.03f);
-                iosSoundPool.play(sid, 0.72f, 0.72f, 1, 0, rate);
-            } else {
-                audioManager.playSoundEffect(soundFx, 0.55f);
+            float vol = Math.max(0f, Math.min(1f, prefs.getSoundVolume() / 100f));
+            if (vol > 0.005f) {
+                if (iosSoundPool != null && sid != 0) {
+                    float rate = 0.985f + (float) (Math.random() * 0.03f);
+                    iosSoundPool.play(sid, vol, vol, 1, 0, rate);
+                } else {
+                    audioManager.playSoundEffect(soundFx, vol * 0.7f);
+                }
             }
         }
         if (prefs.isHapticEnabled()) {
@@ -2745,10 +3575,38 @@ public class IOS27InputMethodService extends InputMethodService {
             float bottom = top + keyView.getHeight();
             float cornerR = resolveKeyCornerRadius(keyView);
             boolean underOnly = "under".equals(prefs.getLightEffectLayer());
-            keyLightContainer.triggerKeyLightEffect(left, top, right, bottom, cornerR, getAccentColor(), fx, underOnly);
 
-            // Keep key always visible (no alpha vanish/flicker) while glass cracks & 3D shards animate cleanly!
-            if (keyView.getAlpha() < 1f) keyView.setAlpha(1f);
+            if ("burst".equals(fx)) {
+                // Restore any prior explosion on this exact key so rapid double-taps capture a clean full-alpha snapshot!
+                keyLightContainer.restoreKeyBeforeCapture(keyView);
+                int kw = keyView.getWidth();
+                int kh = keyView.getHeight();
+                android.graphics.Bitmap snap = null;
+                if (kw > 4 && kh > 4 && kw <= 1080 && kh <= 480) {
+                    try {
+                        float prevAlpha = keyView.getAlpha();
+                        float prevSx = keyView.getScaleX();
+                        float prevSy = keyView.getScaleY();
+                        keyView.setAlpha(1f);
+                        keyView.setScaleX(1f);
+                        keyView.setScaleY(1f);
+                        snap = android.graphics.Bitmap.createBitmap(kw, kh, android.graphics.Bitmap.Config.ARGB_8888);
+                        android.graphics.Canvas snapCanvas = new android.graphics.Canvas(snap);
+                        keyView.draw(snapCanvas);
+                        keyView.setAlpha(prevAlpha);
+                        keyView.setScaleX(prevSx);
+                        keyView.setScaleY(prevSy);
+                    } catch (Throwable ignored) {
+                        if (snap != null && !snap.isRecycled()) snap.recycle();
+                        snap = null;
+                    }
+                }
+                // Hides the real keyView (alpha = 0f) while its 16 real bitmap pieces blast apart and reassemble!
+                keyLightContainer.triggerKeyLightEffect(left, top, right, bottom, cornerR, getAccentColor(), fx, false, snap, keyView);
+            } else {
+                keyLightContainer.triggerKeyLightEffect(left, top, right, bottom, cornerR, getAccentColor(), fx, underOnly);
+                if (keyView.getAlpha() < 1f) keyView.setAlpha(1f);
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -2759,10 +3617,6 @@ public class IOS27InputMethodService extends InputMethodService {
             if (bg instanceof StateListDrawable) {
                 android.graphics.drawable.Drawable cur = bg.getCurrent();
                 if (cur != null) bg = cur;
-            }
-            if (bg instanceof LayerDrawable) {
-                LayerDrawable ld = (LayerDrawable) bg;
-                if (ld.getNumberOfLayers() > 0) bg = ld.getDrawable(ld.getNumberOfLayers() - 1);
             }
             if (bg instanceof GradientDrawable) {
                 GradientDrawable gd = (GradientDrawable) bg;

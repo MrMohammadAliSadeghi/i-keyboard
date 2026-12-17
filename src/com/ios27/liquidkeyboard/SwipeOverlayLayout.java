@@ -38,9 +38,7 @@ public class SwipeOverlayLayout extends FrameLayout {
     private String lastLetter = null;
     private boolean isSwiping = false;
     private float trailAlpha = 1f;
-    private View gapDelegatedKey = null;
-    private final int[] gapParentLoc = new int[2];
-    private final int[] gapChildLoc = new int[2];
+    private final android.util.SparseArray<View> gapDelegatedKeys = new android.util.SparseArray<>();
 
     public SwipeOverlayLayout(Context context) {
         super(context);
@@ -61,6 +59,20 @@ public class SwipeOverlayLayout extends FrameLayout {
         corePaint.setStyle(Paint.Style.STROKE);
         corePaint.setStrokeCap(Paint.Cap.ROUND);
         corePaint.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    private boolean altPopupActive = false;
+
+    public void setAltPopupActive(boolean active) {
+        this.altPopupActive = active;
+        if (active) {
+            isSwiping = false;
+            startLetter = null;
+            activePointerId = -1;
+            points.clear();
+            swipedLetters.setLength(0);
+            invalidate();
+        }
     }
 
     public void setSwipeEnabled(boolean enabled) {
@@ -164,40 +176,6 @@ public class SwipeOverlayLayout extends FrameLayout {
                     fxPaint.setColor(Color.argb(Math.round(235 * fade), Math.min(255, cr + 55), Math.min(255, cg + 55), Math.min(255, cb + 55)));
                     canvas.drawCircle(px, py, dotR, fxPaint);
                 }
-            } else if ("starburst".equals(lb.type)) {
-                fxPaint.setShader(null);
-                fxPaint.setStyle(Paint.Style.STROKE);
-                fxPaint.setStrokeCap(Paint.Cap.ROUND);
-                fxPaint.setStrokeWidth(dp(2.4f) * fade + dp(0.6f));
-                fxPaint.setColor(Color.argb(Math.round(220 * fade), Math.min(255, cr + 60), Math.min(255, cg + 60), Math.min(255, cb + 60)));
-                int rays = 8;
-                float rIn = dp(6f) + dp(14f) * ease;
-                float rOut = dp(18f) + dp(36f) * ease;
-                for (int k = 0; k < rays; k++) {
-                    double ang = lb.seed * 0.35 + (k * Math.PI * 2.0 / rays) + ease * 0.25;
-                    canvas.drawLine(
-                            lb.x + (float) (Math.cos(ang) * rIn),
-                            lb.y + (float) (Math.sin(ang) * rIn),
-                            lb.x + (float) (Math.cos(ang) * rOut),
-                            lb.y + (float) (Math.sin(ang) * rOut),
-                            fxPaint
-                    );
-                }
-            } else if ("rainbow".equals(lb.type)) {
-                float rad = dp(14f) + dp(44f) * ease;
-                fxPaint.setStyle(Paint.Style.FILL);
-                fxPaint.setShader(new android.graphics.RadialGradient(
-                        lb.x, lb.y, Math.max(1f, rad),
-                        new int[]{
-                                Color.argb(Math.round(190 * fade), 0, 234, 255),
-                                Color.argb(Math.round(150 * fade), 130, 88, 255),
-                                Color.argb(Math.round(125 * fade), 255, 55, 145),
-                                Color.argb(Math.round(90 * fade), 255, 196, 0),
-                                Color.TRANSPARENT
-                        },
-                        new float[]{0f, 0.32f, 0.60f, 0.82f, 1f}, android.graphics.Shader.TileMode.CLAMP));
-                canvas.drawCircle(lb.x, lb.y, rad, fxPaint);
-                fxPaint.setShader(null);
             }
         }
         if (anyAlive) {
@@ -238,14 +216,27 @@ public class SwipeOverlayLayout extends FrameLayout {
         return null;
     }
 
+    private void getBoundsInOverlay(View v, float[] out) {
+        float l = v.getLeft(), t = v.getTop();
+        android.view.ViewParent p = v.getParent();
+        while (p instanceof View && p != this) {
+            View pv = (View) p;
+            l += pv.getLeft() - pv.getScrollX();
+            t += pv.getTop() - pv.getScrollY();
+            p = pv.getParent();
+        }
+        out[0] = l;
+        out[1] = t;
+        out[2] = l + v.getWidth();
+        out[3] = t + v.getHeight();
+    }
+
     private View findKeyAtOrNearest(float x, float y, boolean exactOnly) {
-        getLocationOnScreen(gapParentLoc);
-        float absX = gapParentLoc[0] + x;
-        float absY = gapParentLoc[1] + y;
         View best = null;
         float bestEdgeDistSq = Float.MAX_VALUE;
         float bestCenterDistSq = Float.MAX_VALUE;
-        float maxRadiusSq = dp(32f) * dp(32f);
+        float maxRadiusSq = dp(44f) * dp(44f);
+        float[] box = new float[4];
 
         java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
         for (int i = 0; i < getChildCount(); i++) stack.add(getChildAt(i));
@@ -258,20 +249,19 @@ public class SwipeOverlayLayout extends FrameLayout {
                 continue;
             }
             if (!(v instanceof Button) && !(v instanceof android.widget.ImageButton)) continue;
-            v.getLocationOnScreen(gapChildLoc);
-            float l = gapChildLoc[0], t = gapChildLoc[1];
-            float r = l + v.getWidth(), b = t + v.getHeight();
+            getBoundsInOverlay(v, box);
+            float l = box[0], t = box[1], r = box[2], b = box[3];
             if (r <= l || b <= t) continue;
-            if (absX >= l && absX <= r && absY >= t && absY <= b) {
+            if (x >= l && x <= r && y >= t && y <= b) {
                 return v;
             }
             if (exactOnly) continue;
-            float dx = (absX < l) ? (l - absX) : (absX > r ? (absX - r) : 0f);
-            float dy = (absY < t) ? (t - absY) : (absY > b ? (absY - b) : 0f);
+            float dx = (x < l) ? (l - x) : (x > r ? (x - r) : 0f);
+            float dy = (y < t) ? (t - y) : (y > b ? (y - b) : 0f);
             float edgeDistSq = dx * dx + dy * dy;
             if (edgeDistSq <= maxRadiusSq) {
                 float cx = (l + r) * 0.5f, cy = (t + b) * 0.5f;
-                float cDistSq = (absX - cx) * (absX - cx) + (absY - cy) * (absY - cy);
+                float cDistSq = (x - cx) * (x - cx) + (y - cy) * (y - cy);
                 if (edgeDistSq < bestEdgeDistSq - 0.5f || (Math.abs(edgeDistSq - bestEdgeDistSq) <= 0.5f && cDistSq < bestCenterDistSq)) {
                     bestEdgeDistSq = edgeDistSq;
                     bestCenterDistSq = cDistSq;
@@ -282,15 +272,17 @@ public class SwipeOverlayLayout extends FrameLayout {
         return best;
     }
 
-    private boolean dispatchClampedToKey(View target, MotionEvent ev) {
-        getLocationOnScreen(gapParentLoc);
-        target.getLocationOnScreen(gapChildLoc);
-        float absX = gapParentLoc[0] + ev.getX();
-        float absY = gapParentLoc[1] + ev.getY();
-        float localX = Math.max(1f, Math.min(target.getWidth() - 1f, absX - gapChildLoc[0]));
-        float localY = Math.max(1f, Math.min(target.getHeight() - 1f, absY - gapChildLoc[1]));
-        MotionEvent copy = MotionEvent.obtain(ev);
-        copy.setLocation(localX, localY);
+    private boolean dispatchClampedToKey(View target, MotionEvent ev, int pointerIdx) {
+        float[] box = new float[4];
+        getBoundsInOverlay(target, box);
+        float px = ev.getX(pointerIdx);
+        float py = ev.getY(pointerIdx);
+        float localX = Math.max(1f, Math.min(target.getWidth() - 1f, px - box[0]));
+        float localY = Math.max(1f, Math.min(target.getHeight() - 1f, py - box[1]));
+        int act = ev.getActionMasked();
+        int mappedAction = (act == MotionEvent.ACTION_POINTER_DOWN) ? MotionEvent.ACTION_DOWN
+                : (act == MotionEvent.ACTION_POINTER_UP ? MotionEvent.ACTION_UP : act);
+        MotionEvent copy = MotionEvent.obtain(ev.getDownTime(), ev.getEventTime(), mappedAction, localX, localY, ev.getMetaState());
         boolean handled = target.dispatchTouchEvent(copy);
         copy.recycle();
         return handled;
@@ -299,29 +291,53 @@ public class SwipeOverlayLayout extends FrameLayout {
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         int action = ev.getActionMasked();
+        int pIdx = ev.getActionIndex();
+        int pId = ev.getPointerId(pIdx);
         if (action == MotionEvent.ACTION_DOWN) {
-            gapDelegatedKey = null;
-            View exact = findKeyAtOrNearest(ev.getX(), ev.getY(), true);
+            gapDelegatedKeys.clear();
+            View exact = findKeyAtOrNearest(ev.getX(0), ev.getY(0), true);
             if (exact == null) {
-                View nearest = findKeyAtOrNearest(ev.getX(), ev.getY(), false);
+                View nearest = findKeyAtOrNearest(ev.getX(0), ev.getY(0), false);
                 if (nearest != null) {
-                    gapDelegatedKey = nearest;
-                    return dispatchClampedToKey(nearest, ev);
+                    gapDelegatedKeys.put(pId, nearest);
+                    return dispatchClampedToKey(nearest, ev, 0);
                 }
             }
-        } else if (gapDelegatedKey != null) {
-            View target = gapDelegatedKey;
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                gapDelegatedKey = null;
+        } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            View exact = findKeyAtOrNearest(ev.getX(pIdx), ev.getY(pIdx), true);
+            if (exact == null) {
+                View nearest = findKeyAtOrNearest(ev.getX(pIdx), ev.getY(pIdx), false);
+                if (nearest != null) {
+                    gapDelegatedKeys.put(pId, nearest);
+                    return dispatchClampedToKey(nearest, ev, pIdx);
+                }
             }
-            return dispatchClampedToKey(target, ev);
+        } else if (gapDelegatedKeys.size() > 0) {
+            if (action == MotionEvent.ACTION_MOVE) {
+                boolean any = false;
+                for (int i = 0; i < ev.getPointerCount(); i++) {
+                    View target = gapDelegatedKeys.get(ev.getPointerId(i));
+                    if (target != null) {
+                        dispatchClampedToKey(target, ev, i);
+                        any = true;
+                    }
+                }
+                if (any && gapDelegatedKeys.size() == ev.getPointerCount()) return true;
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
+                View target = gapDelegatedKeys.get(pId);
+                if (target != null) {
+                    gapDelegatedKeys.remove(pId);
+                    if (action == MotionEvent.ACTION_CANCEL) gapDelegatedKeys.clear();
+                    return dispatchClampedToKey(target, ev, pIdx);
+                }
+            }
         }
         return super.dispatchTouchEvent(ev);
     }
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        if (!swipeEnabled) return false;
+        if (!swipeEnabled || altPopupActive) return false;
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 activePointerId = ev.getPointerId(0);
