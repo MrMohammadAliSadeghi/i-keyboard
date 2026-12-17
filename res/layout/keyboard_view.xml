@@ -131,6 +131,19 @@
         android:paddingTop="4dp"
         android:visibility="gone" />
 
+    <!-- In-Keyboard Live Liquid Glass Optical Tuner Panel -->
+    <LinearLayout
+        android:id="@+id/glassSettingsPanel"
+        android:layout_width="match_parent"
+        android:layout_height="316dp"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:orientation="vertical"
+        android:paddingLeft="6dp"
+        android:paddingRight="6dp"
+        android:paddingTop="2dp"
+        android:visibility="gone" />
+
     <!-- Dynamic Key Rows wrapped in SwipeOverlayLayout for fluid Glide/Swipe Typing -->
     <com.ios27.liquidkeyboard.SwipeOverlayLayout
         android:id="@+id/swipeOverlay"

@@ -76,6 +76,29 @@ public class KeyLightContainer extends LinearLayout {
     private Bitmap customBgBitmap = null;
     private int customBgDim = 38;
     private boolean customBgDark = true;
+    private float customBgSat = 1.0f;
+
+    public interface LightMoveListener {
+        void onLightPointer(float angleDeg, float xFrac, float yFrac);
+    }
+    private LightMoveListener lightMoveListener;
+    private long lastLightUpdateMs = 0L;
+
+    public void setLightMoveListener(LightMoveListener l) {
+        this.lightMoveListener = l;
+    }
+
+    public void setCustomBgSaturation(float sat) {
+        this.customBgSat = Math.max(0.5f, Math.min(2.5f, sat));
+        if (Math.abs(customBgSat - 1.0f) > 0.02f) {
+            android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+            cm.setSaturation(customBgSat);
+            bgPaint.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+        } else {
+            bgPaint.setColorFilter(null);
+        }
+        invalidate();
+    }
 
     public KeyLightContainer(Context context) {
         super(context);
@@ -144,6 +167,19 @@ public class KeyLightContainer extends LinearLayout {
 
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (lightMoveListener != null && getWidth() > 0 && getHeight() > 0) {
+            int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN || act == android.view.MotionEvent.ACTION_MOVE) {
+                long now = SystemClock.uptimeMillis();
+                if (act == android.view.MotionEvent.ACTION_DOWN || now - lastLightUpdateMs >= 24L) {
+                    lastLightUpdateMs = now;
+                    float px = Math.max(0f, Math.min(1f, ev.getX() / getWidth()));
+                    float py = Math.max(0f, Math.min(1f, ev.getY() / getHeight()));
+                    float angle = (float) (Math.atan2(py - 0.5, px - 0.5) * (180.0 / Math.PI) + 180.0);
+                    lightMoveListener.onLightPointer(angle, px, py);
+                }
+            }
+        }
         View bbView = findViewById(R.id.bottomBar);
         if (bbView instanceof ViewGroup && bbView.getVisibility() == VISIBLE) {
             ViewGroup bb = (ViewGroup) bbView;

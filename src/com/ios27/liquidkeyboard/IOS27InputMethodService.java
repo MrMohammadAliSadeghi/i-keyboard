@@ -1,5 +1,6 @@
 package com.ios27.liquidkeyboard;
 
+import android.animation.ValueAnimator;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -7,6 +8,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.content.res.Configuration;
@@ -397,6 +399,17 @@ public class IOS27InputMethodService extends InputMethodService {
     private LinearLayout clipboardPanel;
     private boolean isClipboardOpen = false;
     private int clipboardScrollY = 0;
+    private LinearLayout glassSettingsPanel;
+    private boolean isGlassPanelOpen = false;
+    private int glassScrollY = 0;
+    private boolean suppressLivePrefRebuild = false;
+    private float lgLightAngle = 135f;
+    private float lgLightX = 0.28f;
+    private float lgLightY = 0.22f;
+    private float lgAppearFactor = 1.0f;
+    private ValueAnimator lgAppearAnimator = null;
+    private final List<LiquidGlassDrawable> activeLiquidDrawables = new ArrayList<>();
+    private final List<LiquidGlassDrawable> glassPreviewDrawables = new ArrayList<>();
     private ClipboardStore clipboardStore;
     private LinearLayout emojiPanel;
     private TextView tvEmojiCategoryTitle;
@@ -542,7 +555,7 @@ public class IOS27InputMethodService extends InputMethodService {
 
     private final SharedPreferences.OnSharedPreferenceChangeListener livePrefListener = (sp, key) -> {
         handler.post(() -> {
-            if (rootView != null) {
+            if (rootView != null && !suppressLivePrefRebuild) {
                 if ("auto".equals(prefs.getThemeMode())) updateAutoThemeForHostApp(getCurrentInputEditorInfo());
                 else KeyboardPrefs.setAppDarkOverride(null);
                 applyRealLiquidGlassWindow();
@@ -550,6 +563,7 @@ public class IOS27InputMethodService extends InputMethodService {
                 if (isEmojiOpen) renderEmojiPanel();
                 if (isSettingsOpen) renderQuickSettingsPanel();
                 if (isClipboardOpen) renderClipboardPanel();
+                if (isGlassPanelOpen) renderGlassSettingsPanel();
                 refreshClipboardPill();
                 updateSuggestions();
             }
@@ -617,6 +631,7 @@ public class IOS27InputMethodService extends InputMethodService {
         btnQuickNumpad = rootView.findViewById(R.id.btnQuickNumpad);
         settingsPanel = rootView.findViewById(R.id.settingsPanel);
         clipboardPanel = rootView.findViewById(R.id.clipboardPanel);
+        glassSettingsPanel = rootView.findViewById(R.id.glassSettingsPanel);
         emojiPanel = rootView.findViewById(R.id.emojiPanel);
         tvEmojiCategoryTitle = rootView.findViewById(R.id.tvEmojiCategoryTitle);
         btnEmojiSearch = rootView.findViewById(R.id.btnEmojiSearch);
@@ -644,6 +659,20 @@ public class IOS27InputMethodService extends InputMethodService {
         btnZwnj = rootView.findViewById(R.id.btnZwnj);
         btnPeriod = rootView.findViewById(R.id.btnPeriod);
         keyLightContainer = rootView.findViewById(R.id.keyboardTray);
+        if (keyLightContainer != null) {
+            keyLightContainer.setLightMoveListener((angleDeg, xFrac, yFrac) -> {
+                if (prefs == null || !prefs.isLiquidGlassEnabled() || !prefs.isLgDynamicLight() || prefs.isLgFrostedCompare()) return;
+                lgLightAngle = angleDeg;
+                lgLightX = xFrac;
+                lgLightY = yFrac;
+                for (int i = 0; i < activeLiquidDrawables.size(); i++) {
+                    activeLiquidDrawables.get(i).setLightState(angleDeg, xFrac, yFrac);
+                }
+                for (int i = 0; i < glassPreviewDrawables.size(); i++) {
+                    glassPreviewDrawables.get(i).setLightState(angleDeg, xFrac, yFrac);
+                }
+            });
+        }
         swipeOverlay = rootView.findViewById(R.id.swipeOverlay);
         btnVoice = rootView.findViewById(R.id.btnVoice);
         btnReturn = rootView.findViewById(R.id.btnReturn);
@@ -697,16 +726,28 @@ public class IOS27InputMethodService extends InputMethodService {
                     }
                 } catch (Throwable ignored) {}
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    int blurPct = prefs.getBlurAmount();
-                    String gs = prefs.getGlassStyle();
-                    if (blurPct <= 0) {
-                        w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-                        w.setBackgroundBlurRadius(0);
+                    if (prefs.isLiquidGlassEnabled() && !prefs.isIos27WhiteTheme()) {
+                        int lgBlur = prefs.isLgFrostedCompare() ? 22 : prefs.getLgBlur();
+                        if (lgBlur <= 0) {
+                            w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                            w.setBackgroundBlurRadius(0);
+                        } else {
+                            int blurRadius = Math.min(96, Math.round(lgBlur * 3.0f));
+                            w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                            w.setBackgroundBlurRadius(blurRadius);
+                        }
                     } else {
-                        float mult = "crystal".equals(gs) ? 1.25f : ("smoked".equals(gs) ? 0.85f : 1.0f);
-                        int blurRadius = Math.round((6 + (blurPct / 100f) * 68) * mult);
-                        w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-                        w.setBackgroundBlurRadius(Math.min(95, blurRadius));
+                        int blurPct = prefs.getBlurAmount();
+                        String gs = prefs.getGlassStyle();
+                        if (blurPct <= 0) {
+                            w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                            w.setBackgroundBlurRadius(0);
+                        } else {
+                            float mult = "crystal".equals(gs) ? 1.25f : ("smoked".equals(gs) ? 0.85f : 1.0f);
+                            int blurRadius = Math.round((6 + (blurPct / 100f) * 68) * mult);
+                            w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                            w.setBackgroundBlurRadius(Math.min(95, blurRadius));
+                        }
                     }
                 }
             }
@@ -759,22 +800,111 @@ public class IOS27InputMethodService extends InputMethodService {
         attachSpringTap(v, true, onTap);
     }
 
+    private void triggerTouchGlowOnView(View v, float localX, float localY, boolean down) {
+        if (v == null || prefs == null || !prefs.isLiquidGlassEnabled() || !prefs.isLgTouchGlow()) return;
+        Drawable bg = v.getBackground();
+        if (!(bg instanceof LiquidGlassDrawable)) return;
+        final LiquidGlassDrawable lgd = (LiquidGlassDrawable) bg;
+        final float fx = v.getWidth() > 0 ? Math.max(0f, Math.min(1f, localX / v.getWidth())) : 0.5f;
+        final float fy = v.getHeight() > 0 ? Math.max(0f, Math.min(1f, localY / v.getHeight())) : 0.5f;
+        if (down) {
+            ValueAnimator va = ValueAnimator.ofFloat(0.05f, 1.0f);
+            va.setDuration(320);
+            va.setInterpolator(smoothInterpolator);
+            va.addUpdateListener(anim -> lgd.setTouchRipple(fx, fy, (Float) anim.getAnimatedValue()));
+            va.start();
+        } else {
+            ValueAnimator va = ValueAnimator.ofFloat(1.0f, 0.0f);
+            va.setDuration(260);
+            va.setInterpolator(smoothInterpolator);
+            va.addUpdateListener(anim -> lgd.setTouchRipple(fx, fy, (Float) anim.getAnimatedValue()));
+            va.start();
+        }
+    }
+
+    private void replayLiquidMaterialize() {
+        if (lgAppearAnimator != null) lgAppearAnimator.cancel();
+        lgAppearFactor = 0f;
+        lgAppearAnimator = ValueAnimator.ofFloat(0f, 1f);
+        lgAppearAnimator.setDuration(760);
+        lgAppearAnimator.addUpdateListener(anim -> {
+            float t = (Float) anim.getAnimatedValue();
+            lgAppearFactor = 1f - (1f - t) * (1f - t) * (1f - t);
+            for (int i = 0; i < activeLiquidDrawables.size(); i++) {
+                activeLiquidDrawables.get(i).setAppearFactor(lgAppearFactor);
+            }
+            for (int i = 0; i < glassPreviewDrawables.size(); i++) {
+                glassPreviewDrawables.get(i).setAppearFactor(lgAppearFactor);
+            }
+        });
+        lgAppearAnimator.start();
+    }
+
+    private LiquidGlassDrawable makeLiquidGlassDrawable(boolean dark, float radiusDp, boolean topCornersOnly, boolean thick, boolean registerPreview) {
+        float d = getResources().getDisplayMetrics().density;
+        LiquidGlassDrawable.Config cfg = LiquidGlassDrawable.Config.fromPrefs(prefs, dark, d, radiusDp, topCornersOnly, thick);
+        cfg.lightAngleDeg = lgLightAngle;
+        cfg.lightXFrac = lgLightX;
+        cfg.lightYFrac = lgLightY;
+        cfg.appearFactor = lgAppearFactor;
+        LiquidGlassDrawable lgd = new LiquidGlassDrawable(cfg);
+        if (registerPreview) {
+            glassPreviewDrawables.add(lgd);
+        } else {
+            activeLiquidDrawables.add(lgd);
+        }
+        return lgd;
+    }
+
+    private void refreshLiquidGlassLive() {
+        applyRealLiquidGlassWindow();
+        boolean dark = prefs.isEffectiveDark(this);
+        if (keyLightContainer != null) {
+            keyLightContainer.setCustomBgSaturation(prefs.isLiquidGlassEnabled() ? (prefs.getLgSaturate() / 100f) : 1.0f);
+        }
+        boolean hasCustomBgPhoto = syncCustomBackground(dark);
+        if (!hasCustomBgPhoto && rootView != null && !prefs.isIos27WhiteTheme()) {
+            if (prefs.isLiquidGlassEnabled()) {
+                LiquidGlassDrawable tray = makeLiquidGlassDrawable(dark, 28f, true, false, false);
+                rootView.setBackground(tray);
+            } else {
+                rootView.setBackground(makeTrayDrawable(dark));
+            }
+        }
+        for (int i = 0; i < glassPreviewDrawables.size(); i++) {
+            LiquidGlassDrawable.Config c = glassPreviewDrawables.get(i).getConfig();
+            c.opacity = prefs.getLgOpacity() / 100f;
+            c.blurPx = prefs.getLgBlur();
+            c.refractionPx = prefs.getLgRefraction();
+            c.edge = prefs.getLgEdge() / 100f;
+            c.saturate = prefs.getLgSaturate() / 100f;
+            c.shadow = prefs.getLgShadow() / 100f;
+            c.tintColor = LiquidGlassDrawable.Config.parseHexSafe(prefs.getLgTintHex(), Color.WHITE);
+            c.dark = dark;
+            c.frostedCompare = prefs.isLgFrostedCompare();
+            glassPreviewDrawables.get(i).invalidateSelf();
+        }
+    }
+
     private void attachSpringTap(View v, boolean triggerLight, Runnable onTap) {
         v.setOnTouchListener((view, event) -> {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     view.setPressed(true);
                     animatePressDown(view, 0.92f);
+                    triggerTouchGlowOnView(view, event.getX(), event.getY(), true);
                     if (triggerLight) triggerLightEffectForView(view);
                     return true;
                 case MotionEvent.ACTION_UP:
                     view.setPressed(false);
                     animateSpringRelease(view);
+                    triggerTouchGlowOnView(view, event.getX(), event.getY(), false);
                     onTap.run();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                     view.setPressed(false);
                     animateSpringRelease(view);
+                    triggerTouchGlowOnView(view, event.getX(), event.getY(), false);
                     return true;
             }
             return false;
@@ -970,7 +1100,7 @@ public class IOS27InputMethodService extends InputMethodService {
         return Color.argb(a, r, g, b);
     }
 
-    private StateListDrawable makeKeyGlassDrawable(boolean dark, boolean isSpace, boolean isActionPill) {
+    private Drawable makeKeyGlassDrawable(boolean dark, boolean isSpace, boolean isActionPill) {
         String tm = prefs.getThemeMode();
         if ("ios272".equals(tm) || "ios273".equals(tm)) {
             boolean is273 = "ios273".equals(tm);
@@ -994,6 +1124,10 @@ public class IOS27InputMethodService extends InputMethodService {
             sld.addState(new int[]{android.R.attr.state_pressed}, dPress);
             sld.addState(new int[]{}, dNorm);
             return sld;
+        }
+        if (prefs.isLiquidGlassEnabled()) {
+            float radDp = isSpace ? Math.max(11f, getLayoutCornerRadiusDp() + 2f) : (getLayoutCornerRadiusDp() + 2.5f);
+            return makeLiquidGlassDrawable(dark, radDp, false, isActionPill && "thick".equals(prefs.getLgPreset()), false);
         }
         String gs = prefs.getGlassStyle();
         int acc = getAccentColor();
@@ -1092,6 +1226,7 @@ public class IOS27InputMethodService extends InputMethodService {
         isEmojiOpen = false;
         isSettingsOpen = false;
         isClipboardOpen = false;
+        isGlassPanelOpen = false;
         isNumpadMode = isNumericInputType(info);
         syncSystemClipToStore();
         isNoSuggestField = isNoSuggestionsOrPasswordField(info);
@@ -1105,6 +1240,9 @@ public class IOS27InputMethodService extends InputMethodService {
         renderAll(false);
         refreshClipboardPill();
         updateSuggestions();
+        if (prefs.isLiquidGlassEnabled() && !prefs.isIos27WhiteTheme()) {
+            replayLiquidMaterialize();
+        }
 
         rootView.animate().cancel();
         rootView.setAlpha(0f);
@@ -1123,10 +1261,17 @@ public class IOS27InputMethodService extends InputMethodService {
     private void setupBottomBar() {
         attachSpringTap(btnQuickSettings, () -> {
             playFeedback(btnQuickSettings, AudioManager.FX_KEYPRESS_STANDARD);
+            if (isGlassPanelOpen) {
+                isGlassPanelOpen = false;
+                isSettingsOpen = false;
+                renderAll(true);
+                return;
+            }
             isSettingsOpen = !isSettingsOpen;
             if (isSettingsOpen) {
                 isEmojiOpen = false;
                 isClipboardOpen = false;
+                isGlassPanelOpen = false;
                 isNumpadMode = false;
                 quickSettingsScrollY = 0;
                 renderAll(true);
@@ -1141,6 +1286,7 @@ public class IOS27InputMethodService extends InputMethodService {
             isNumpadMode = false;
             isSettingsOpen = false;
             isClipboardOpen = false;
+            isGlassPanelOpen = false;
             isEmojiOpen = true;
             isEmojiSearchOpen = false;
             emojiFilterIndex = 0;
@@ -1169,6 +1315,7 @@ public class IOS27InputMethodService extends InputMethodService {
             isEmojiOpen = false;
             isSettingsOpen = false;
             isClipboardOpen = false;
+            isGlassPanelOpen = false;
             isNumpadMode = !isNumpadMode;
             renderAll(true);
         });
@@ -1336,8 +1483,10 @@ public class IOS27InputMethodService extends InputMethodService {
             isClipboardOpen = !isClipboardOpen;
             if (isClipboardOpen) {
                 isSettingsOpen = false;
+                isGlassPanelOpen = false;
                 isEmojiOpen = false;
                 isNumpadMode = false;
+                clipboardScrollY = 0;
                 renderAll(true);
                 refreshClipboardPill();
                 renderClipboardPanel();
@@ -1879,6 +2028,23 @@ public class IOS27InputMethodService extends InputMethodService {
         String offLbl = isFa ? "خاموش" : "Off";
 
         List<QuickSettingItem> allItems = new ArrayList<>();
+        String lgSub = !prefs.isLiquidGlassEnabled()
+                ? (isFa ? "خاموش" : "Off")
+                : (prefs.isLgFrostedCompare()
+                    ? (isFa ? "مقایسه iOS 7 Frosted" : "iOS 7 Frosted")
+                    : (isFa ? ("شفافیت " + prefs.getLgOpacity() + "% • شکست " + prefs.getLgRefraction() + "px")
+                            : ("Opacity " + prefs.getLgOpacity() + "% • Lens " + prefs.getLgRefraction() + "px")));
+        allItems.add(new QuickSettingItem("liquid_glass", R.drawable.ic_qs_glass, Color.parseColor("#38BDF8"), prefs.isLiquidGlassEnabled(),
+                isFa ? "تنظیمات Liquid Glass" : "Liquid Glass Studio",
+                lgSub,
+                () -> {
+                    isSettingsOpen = false;
+                    isClipboardOpen = false;
+                    isGlassPanelOpen = true;
+                    glassScrollY = 0;
+                    renderAll(true);
+                    renderGlassSettingsPanel();
+                }));
         allItems.add(new QuickSettingItem("clipboard", R.drawable.ic_clipboard, Color.parseColor("#0A84FF"), clipCount > 0,
                 isFa ? "کلیپ‌بورد هوشمند" : "Clipboard",
                 isFa ? (clipCount + " از ۱۰ متن ذخیره") : (clipCount + "/10 saved"),
@@ -2303,6 +2469,377 @@ public class IOS27InputMethodService extends InputMethodService {
         }
     }
 
+    private interface IntConsumer { void accept(int v); }
+
+    private void addGlassSliderRow(LinearLayout parent, boolean dark, boolean isFa, Typeface tf,
+                                   int textColor, int subColor, int accent,
+                                   String label, int min, int max, int current, String unit,
+                                   IntConsumer onChange) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(10), dp(7), dp(10), dp(7));
+        box.setBackground(makeIosControlCard(dark, false, accent));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.bottomMargin = dp(6);
+        box.setLayoutParams(blp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+
+        TextView tvLbl = new TextView(this);
+        tvLbl.setText(label);
+        tvLbl.setTextColor(textColor);
+        tvLbl.setTypeface(tf, Typeface.BOLD);
+        tvLbl.setTextSize(12.2f);
+        tvLbl.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(tvLbl);
+
+        final TextView tvVal = new TextView(this);
+        tvVal.setText(current + unit);
+        tvVal.setTextColor(accent);
+        tvVal.setTypeface(tf, Typeface.BOLD);
+        tvVal.setTextSize(12f);
+        top.addView(tvVal);
+        box.addView(top);
+
+        android.widget.SeekBar sb = new android.widget.SeekBar(this);
+        sb.setMax(max - min);
+        sb.setProgress(Math.max(0, Math.min(max - min, current - min)));
+        sb.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        android.content.res.ColorStateList csl = android.content.res.ColorStateList.valueOf(accent);
+        sb.setProgressTintList(csl);
+        sb.setThumbTintList(csl);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(4);
+        sb.setLayoutParams(slp);
+        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar s, int progress, boolean fromUser) {
+                int val = min + progress;
+                tvVal.setText(val + unit);
+                if (fromUser) {
+                    suppressLivePrefRebuild = true;
+                    onChange.accept(val);
+                    refreshLiquidGlassLive();
+                    suppressLivePrefRebuild = false;
+                }
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar s) { suppressLivePrefRebuild = true; }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar s) { suppressLivePrefRebuild = false; }
+        });
+        box.addView(sb);
+        parent.addView(box);
+    }
+
+    private void renderGlassSettingsPanel() {
+        if (glassSettingsPanel == null) return;
+        glassSettingsPanel.setClipChildren(true);
+        glassSettingsPanel.setClipToPadding(true);
+        glassSettingsPanel.removeAllViews();
+        glassPreviewDrawables.clear();
+
+        boolean dark = prefs.isEffectiveDark(this);
+        boolean isFa = KeyboardLayouts.isRtlLanguage(prefs.getLanguage());
+        int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
+        int subColor = dark ? Color.parseColor("#B5B5BD") : Color.parseColor("#636366");
+        int accent = getAccentColor();
+        Typeface activeTf = getActiveTypeface(isFa);
+
+        // 1. Grabber pill
+        View grabber = new View(this);
+        GradientDrawable gBg = new GradientDrawable();
+        gBg.setCornerRadius(dp(3));
+        gBg.setColor(dark ? Color.parseColor("#55FFFFFF") : Color.parseColor("#44000000"));
+        grabber.setBackground(gBg);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(38), dp(4));
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.topMargin = dp(2);
+        glp.bottomMargin = dp(5);
+        grabber.setLayoutParams(glp);
+        glassSettingsPanel.addView(grabber);
+
+        // 2. Header: Title + iOS 7 Compare + Replay Materialize + Close
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
+        hlp.bottomMargin = dp(6);
+        header.setLayoutParams(hlp);
+
+        TextView title = new TextView(this);
+        title.setText(isFa ? "تنظیمات Liquid Glass" : "Liquid Glass");
+        title.setTextColor(textColor);
+        title.setTypeface(activeTf, Typeface.BOLD);
+        title.setTextSize(14f);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(title);
+
+        boolean frosted = prefs.isLgFrostedCompare();
+        TextView btnCmp = new TextView(this);
+        btnCmp.setText(frosted ? "iOS 7 ✓" : (isFa ? "مقایسه iOS 7" : "iOS 7"));
+        btnCmp.setTextColor(frosted ? Color.WHITE : textColor);
+        btnCmp.setTypeface(activeTf, Typeface.BOLD);
+        btnCmp.setTextSize(11f);
+        btnCmp.setPadding(dp(9), dp(4), dp(9), dp(4));
+        btnCmp.setBackground(frosted ? makeAccentDrawable(14f) : makeIosControlCard(dark, false, accent));
+        LinearLayout.LayoutParams cmpLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cmpLp.setMargins(dp(4), 0, dp(4), 0);
+        btnCmp.setLayoutParams(cmpLp);
+        attachSpringTap(btnCmp, false, () -> {
+            playFeedback(btnCmp, AudioManager.FX_KEYPRESS_STANDARD);
+            prefs.setLgFrostedCompare(!prefs.isLgFrostedCompare());
+            refreshLiquidGlassLive();
+            renderGlassSettingsPanel();
+        });
+        header.addView(btnCmp);
+
+        TextView btnReplay = new TextView(this);
+        btnReplay.setText("✨");
+        btnReplay.setTextSize(13f);
+        btnReplay.setGravity(Gravity.CENTER);
+        btnReplay.setBackground(makeIosCircleBadge(accent, false, dark));
+        LinearLayout.LayoutParams rpLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        rpLp.setMargins(dp(2), 0, dp(4), 0);
+        btnReplay.setLayoutParams(rpLp);
+        attachSpringTap(btnReplay, false, () -> {
+            playFeedback(btnReplay, AudioManager.FX_KEYPRESS_STANDARD);
+            replayLiquidMaterialize();
+        });
+        header.addView(btnReplay);
+
+        TextView btnClose = new TextView(this);
+        btnClose.setText("✕");
+        btnClose.setTextColor(textColor);
+        btnClose.setTextSize(13.5f);
+        btnClose.setGravity(Gravity.CENTER);
+        btnClose.setBackground(makeIosCircleBadge(accent, false, dark));
+        btnClose.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
+        attachSpringTap(btnClose, false, () -> {
+            playFeedback(btnClose, AudioManager.FX_KEYPRESS_STANDARD);
+            isGlassPanelOpen = false;
+            renderAll(true);
+        });
+        header.addView(btnClose);
+        glassSettingsPanel.addView(header);
+
+        // 3. Live Optical Preview Keys Strip (tap to test touch glow & conic rim live!)
+        LinearLayout previewRow = new LinearLayout(this);
+        previewRow.setOrientation(LinearLayout.HORIZONTAL);
+        previewRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+        prLp.bottomMargin = dp(6);
+        previewRow.setLayoutParams(prLp);
+        String[] sampleKeys = isFa ? new String[]{"آ", "ب", "پ", "فاصله"} : new String[]{"Q", "W", "E", "space"};
+        float[] sampleWeights = {1f, 1f, 1f, 2.2f};
+        for (int i = 0; i < sampleKeys.length; i++) {
+            TextView pk = new TextView(this);
+            pk.setText(sampleKeys[i]);
+            pk.setTextColor(textColor);
+            pk.setTypeface(activeTf, Typeface.BOLD);
+            pk.setTextSize(i == 3 ? 12.5f : 15f);
+            pk.setGravity(Gravity.CENTER);
+            pk.setBackground(makeLiquidGlassDrawable(dark, i == 3 ? 13f : 11f, false, "thick".equals(prefs.getLgPreset()), true));
+            LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, sampleWeights[i]);
+            klp.setMargins(dp(3), 0, dp(3), 0);
+            pk.setLayoutParams(klp);
+            attachSpringTap(pk, false, () -> playFeedback(pk, AudioManager.FX_KEYPRESS_STANDARD));
+            previewRow.addView(pk);
+        }
+        glassSettingsPanel.addView(previewRow);
+
+        // 4. Strictly Clipped Scroll Container
+        FrameLayout scrollHost = new FrameLayout(this);
+        scrollHost.setClipChildren(true);
+        scrollHost.setClipToPadding(true);
+        scrollHost.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        scrollHost.setClipToOutline(true);
+        scrollHost.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        final ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipChildren(true);
+        scroll.setClipToPadding(true);
+        scroll.setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        scroll.setClipToOutline(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setClipChildren(true);
+        list.setClipToPadding(true);
+        list.setPadding(0, dp(2), 0, dp(8));
+
+        // 4a. Feature Toggles Row (Liquid Glass On/Off, Touch Glow, Dynamic Light)
+        LinearLayout togglesRow = new LinearLayout(this);
+        togglesRow.setOrientation(LinearLayout.HORIZONTAL);
+        togglesRow.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
+        trLp.bottomMargin = dp(6);
+        togglesRow.setLayoutParams(trLp);
+
+        String[] tLbls = isFa
+                ? new String[]{"موتور گلس", "درخشش لمس", "نور پویا"}
+                : new String[]{"Liquid Glass", "Touch Glow", "Dynamic Light"};
+        boolean[] tVals = {prefs.isLiquidGlassEnabled(), prefs.isLgTouchGlow(), prefs.isLgDynamicLight()};
+        Runnable[] tActs = {
+                () -> prefs.setLiquidGlassEnabled(!prefs.isLiquidGlassEnabled()),
+                () -> prefs.setLgTouchGlow(!prefs.isLgTouchGlow()),
+                () -> prefs.setLgDynamicLight(!prefs.isLgDynamicLight())
+        };
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            TextView chip = new TextView(this);
+            chip.setText(tLbls[i] + (tVals[i] ? " ✓" : ""));
+            chip.setTextColor(tVals[i] ? Color.WHITE : textColor);
+            chip.setTypeface(activeTf, Typeface.BOLD);
+            chip.setTextSize(11.2f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setBackground(tVals[i] ? makeAccentDrawable(12f) : makeIosControlCard(dark, false, accent));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            clp.setMargins(dp(2), 0, dp(2), 0);
+            chip.setLayoutParams(clp);
+            attachSpringTap(chip, false, () -> {
+                glassScrollY = scroll.getScrollY();
+                playFeedback(chip, AudioManager.FX_KEYPRESS_STANDARD);
+                tActs[idx].run();
+                refreshLiquidGlassLive();
+                renderGlassSettingsPanel();
+            });
+            togglesRow.addView(chip);
+        }
+        list.addView(togglesRow);
+
+        // 4b. 4 Presets Row (Clear / Balanced / Tinted / Thick)
+        LinearLayout presetRow = new LinearLayout(this);
+        presetRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams prrLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
+        prrLp.bottomMargin = dp(6);
+        presetRow.setLayoutParams(prrLp);
+
+        String curPreset = prefs.getLgPreset();
+        String[] pKeys = {"clear", "balanced", "tinted", "thick"};
+        String[] pLabels = {"Clear", "Balanced", "Tinted", "Thick"};
+        for (int i = 0; i < pKeys.length; i++) {
+            final String pk = pKeys[i];
+            boolean sel = pk.equals(curPreset) && !prefs.isLgFrostedCompare();
+            TextView chip = new TextView(this);
+            chip.setText(pLabels[i]);
+            chip.setTextColor(sel ? Color.WHITE : textColor);
+            chip.setTypeface(activeTf, Typeface.BOLD);
+            chip.setTextSize(11.5f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setBackground(sel ? makeAccentDrawable(12f) : makeIosControlCard(dark, false, accent));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            clp.setMargins(dp(2), 0, dp(2), 0);
+            chip.setLayoutParams(clp);
+            attachSpringTap(chip, false, () -> {
+                glassScrollY = scroll.getScrollY();
+                playFeedback(chip, AudioManager.FX_KEYPRESS_STANDARD);
+                prefs.applyLgPreset(pk);
+                refreshLiquidGlassLive();
+                renderGlassSettingsPanel();
+            });
+            presetRow.addView(chip);
+        }
+        list.addView(presetRow);
+
+        // 4c. All 6 Live Optical Sliders
+        addGlassSliderRow(list, dark, isFa, activeTf, textColor, subColor, accent,
+                isFa ? "شفافیت / غلظت (Clear → Tinted)" : "Opacity / Tint",
+                0, 90, prefs.getLgOpacity(), "%", v -> prefs.setLgOpacity(v));
+        addGlassSliderRow(list, dark, isFa, activeTf, textColor, subColor, accent,
+                isFa ? "تاری پس‌زمینه (Blur)" : "Backdrop Blur",
+                0, 32, prefs.getLgBlur(), "px", v -> prefs.setLgBlur(v));
+        addGlassSliderRow(list, dark, isFa, activeTf, textColor, subColor, accent,
+                isFa ? "شکست نور عدسی (Lensing)" : "Lens Refraction",
+                0, 70, prefs.getLgRefraction(), "px", v -> prefs.setLgRefraction(v));
+        addGlassSliderRow(list, dark, isFa, activeTf, textColor, subColor, accent,
+                isFa ? "درخشش لبه یکپارچه (Rim)" : "Conic Rim Glow",
+                0, 100, prefs.getLgEdge(), "%", v -> prefs.setLgEdge(v));
+        addGlassSliderRow(list, dark, isFa, activeTf, textColor, subColor, accent,
+                isFa ? "اشباع رنگ پشت شیشه (Saturate)" : "Color Saturation",
+                100, 240, prefs.getLgSaturate(), "%", v -> prefs.setLgSaturate(v));
+        addGlassSliderRow(list, dark, isFa, activeTf, textColor, subColor, accent,
+                isFa ? "عمق سایه (Shadow)" : "Shadow Depth",
+                0, 100, prefs.getLgShadow(), "%", v -> prefs.setLgShadow(v));
+
+        // 4d. Tint Color Swatches + Reset
+        LinearLayout tintCard = new LinearLayout(this);
+        tintCard.setOrientation(LinearLayout.HORIZONTAL);
+        tintCard.setGravity(Gravity.CENTER_VERTICAL);
+        tintCard.setLayoutDirection(isFa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        tintCard.setPadding(dp(10), dp(8), dp(10), dp(8));
+        tintCard.setBackground(makeIosControlCard(dark, false, accent));
+        LinearLayout.LayoutParams tclp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tclp.bottomMargin = dp(6);
+        tintCard.setLayoutParams(tclp);
+
+        TextView tvTint = new TextView(this);
+        tvTint.setText(isFa ? "رنگ ته‌مایه:" : "Tint:");
+        tvTint.setTextColor(textColor);
+        tvTint.setTypeface(activeTf, Typeface.BOLD);
+        tvTint.setTextSize(12f);
+        LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ttlp.setMargins(dp(4), 0, dp(6), 0);
+        tvTint.setLayoutParams(ttlp);
+        tintCard.addView(tvTint);
+
+        String[] swatchHexes = {"#FFFFFF", "#E0F2FE", "#FEF3C7", "#F3E8FF", "#0F172A", "#DCFCE7"};
+        String curTint = prefs.getLgTintHex();
+        for (final String hex : swatchHexes) {
+            boolean sel = hex.equalsIgnoreCase(curTint);
+            View dot = new View(this);
+            GradientDrawable gd = new GradientDrawable();
+            gd.setShape(GradientDrawable.OVAL);
+            gd.setColor(Color.parseColor(hex));
+            gd.setStroke(dp(sel ? 2.4f : 1.0f), sel ? accent : (dark ? Color.parseColor("#88FFFFFF") : Color.parseColor("#44000000")));
+            dot.setBackground(gd);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(24), dp(24));
+            dlp.setMargins(dp(4), 0, dp(4), 0);
+            dot.setLayoutParams(dlp);
+            attachSpringTap(dot, false, () -> {
+                glassScrollY = scroll.getScrollY();
+                playFeedback(dot, AudioManager.FX_KEYPRESS_STANDARD);
+                prefs.setLgTintHex(hex);
+                refreshLiquidGlassLive();
+                renderGlassSettingsPanel();
+            });
+            tintCard.addView(dot);
+        }
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        tintCard.addView(spacer);
+
+        TextView btnReset = new TextView(this);
+        btnReset.setText(isFa ? "بازنشانی" : "Reset");
+        btnReset.setTextColor(accent);
+        btnReset.setTypeface(activeTf, Typeface.BOLD);
+        btnReset.setTextSize(11.5f);
+        btnReset.setPadding(dp(8), dp(4), dp(8), dp(4));
+        attachSpringTap(btnReset, false, () -> {
+            glassScrollY = scroll.getScrollY();
+            playFeedback(btnReset, AudioManager.FX_KEYPRESS_STANDARD);
+            prefs.resetGlassSurfaceDefaults();
+            refreshLiquidGlassLive();
+            renderGlassSettingsPanel();
+        });
+        tintCard.addView(btnReset);
+        list.addView(tintCard);
+
+        scroll.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scrollHost.addView(scroll);
+        glassSettingsPanel.addView(scrollHost);
+        if (glassScrollY > 0) {
+            final int targetY = glassScrollY;
+            scroll.post(() -> scroll.scrollTo(0, targetY));
+        }
+    }
+
     private void renderEmojiPanel() {
         boolean dark = prefs.isEffectiveDark(this);
         boolean isFa = prefs.getLanguage().equals("fa");
@@ -2574,6 +3111,7 @@ public class IOS27InputMethodService extends InputMethodService {
     }
 
     private void renderAll(boolean animateTransition) {
+        activeLiquidDrawables.clear();
         boolean dark = prefs.isEffectiveDark(this);
         int textColor = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
         int iconTint = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
@@ -2589,9 +3127,15 @@ public class IOS27InputMethodService extends InputMethodService {
         int scaledKeyHeight = dp(Math.round(44 * combinedKeyH));
         int numRowHeight = dp(Math.round(35 * combinedKeyH));
 
+        if (keyLightContainer != null) {
+            keyLightContainer.setCustomBgSaturation(prefs.isLiquidGlassEnabled() ? (prefs.getLgSaturate() / 100f) : 1.0f);
+        }
+
         boolean hasCustomBgPhoto = syncCustomBackground(dark);
         if (hasCustomBgPhoto) {
             rootView.setBackgroundColor(Color.TRANSPARENT);
+        } else if (prefs.isLiquidGlassEnabled() && !prefs.isIos27WhiteTheme()) {
+            rootView.setBackground(makeLiquidGlassDrawable(dark, 28f, true, false, false));
         } else {
             rootView.setBackground(makeTrayDrawable(dark));
             int tintPct = prefs.getGlassTint();
@@ -2607,9 +3151,10 @@ public class IOS27InputMethodService extends InputMethodService {
 
         // Top quick settings gear, clipboard & numpad icons (all borderless unless active)
         if (btnQuickSettings != null) {
-            if (isSettingsOpen) btnQuickSettings.setBackground(makeAccentDrawable(14f));
+            boolean qsActive = isSettingsOpen || isGlassPanelOpen;
+            if (qsActive) btnQuickSettings.setBackground(makeAccentDrawable(14f));
             else btnQuickSettings.setBackgroundResource(floatBg);
-            btnQuickSettings.setColorFilter(isSettingsOpen ? Color.WHITE : iconTint);
+            btnQuickSettings.setColorFilter(qsActive ? Color.WHITE : iconTint);
         }
         refreshClipboardPill();
         if (isNumpadMode) btnQuickNumpad.setBackground(makeAccentDrawable(14f)); else btnQuickNumpad.setBackgroundResource(floatBg);
@@ -2699,6 +3244,31 @@ public class IOS27InputMethodService extends InputMethodService {
 
         btnMode.setText(currentMode.equals("alpha") ? (isRtl ? KeyboardLayouts.getModeNumLabel(curLang) : "A/a") : KeyboardLayouts.getModeAlphaLabel(curLang));
         btnSpace.setText(KeyboardLayouts.getSpaceLabel(curLang));
+
+        if (isGlassPanelOpen) {
+            suggestionStrip.setVisibility(View.VISIBLE);
+            suggestionsContainer.setVisibility(View.INVISIBLE);
+            btnQuickNumpad.setVisibility(View.GONE);
+            if (swipeOverlay != null) swipeOverlay.setVisibility(View.GONE);
+            rowsContainer.setVisibility(View.GONE);
+            emojiPanel.setVisibility(View.GONE);
+            if (settingsPanel != null) settingsPanel.setVisibility(View.GONE);
+            if (clipboardPanel != null) clipboardPanel.setVisibility(View.GONE);
+            numpadContainer.setVisibility(View.GONE);
+            bottomBar.setVisibility(View.GONE);
+            if (glassSettingsPanel != null) {
+                glassSettingsPanel.setVisibility(View.VISIBLE);
+                if (animateTransition) {
+                    glassSettingsPanel.setAlpha(0f);
+                    glassSettingsPanel.setTranslationY(dp(10));
+                    glassSettingsPanel.setScaleY(0.97f);
+                    glassSettingsPanel.animate().alpha(1f).translationY(0f).scaleY(1f).setDuration(220).setInterpolator(smoothInterpolator).withLayer().start();
+                }
+            }
+            return;
+        } else if (glassSettingsPanel != null) {
+            glassSettingsPanel.setVisibility(View.GONE);
+        }
 
         if (isClipboardOpen) {
             suggestionStrip.setVisibility(View.VISIBLE);
@@ -2834,7 +3404,11 @@ public class IOS27InputMethodService extends InputMethodService {
                 btn.setMinimumHeight(0);
                 btn.setTypeface(activeTf);
                 btn.setTextColor(textColor);
-                btn.setBackgroundResource(pillBg);
+                if (prefs.isLiquidGlassEnabled() && !prefs.isIos27WhiteTheme()) {
+                    btn.setBackground(makeLiquidGlassDrawable(dark, 14f, false, false, false));
+                } else {
+                    btn.setBackgroundResource(pillBg);
+                }
                 btn.setTextSize(15.5f * fontScale);
                 btn.setText(digit);
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, numRowHeight, 1f);
@@ -2847,12 +3421,14 @@ public class IOS27InputMethodService extends InputMethodService {
                         case MotionEvent.ACTION_DOWN:
                             v.setPressed(true);
                             animatePressDown(v, 1.07f);
+                            triggerTouchGlowOnView(v, event.getX(), event.getY(), true);
                             triggerLightEffectForView(v);
                             showKeyPreview(v, digit);
                             return true;
                         case MotionEvent.ACTION_UP:
                             v.setPressed(false);
                             animateSpringRelease(v);
+                            triggerTouchGlowOnView(v, event.getX(), event.getY(), false);
                             hideKeyPreview();
                             playFeedback(v, AudioManager.FX_KEYPRESS_STANDARD);
                             InputConnection ic = getCurrentInputConnection();
@@ -2861,6 +3437,7 @@ public class IOS27InputMethodService extends InputMethodService {
                         case MotionEvent.ACTION_CANCEL:
                             v.setPressed(false);
                             animateSpringRelease(v);
+                            triggerTouchGlowOnView(v, event.getX(), event.getY(), false);
                             hideKeyPreview();
                             return true;
                     }
@@ -3027,6 +3604,7 @@ public class IOS27InputMethodService extends InputMethodService {
                                     lastRawX[0] = event.getRawX();
                                     v.setPressed(true);
                                     animatePressDown(v, 1.07f);
+                                    triggerTouchGlowOnView(v, event.getX(), event.getY(), true);
                                     playFeedback(v, AudioManager.FX_KEYPRESS_STANDARD);
                                     triggerLightEffectForView(v);
                                     showKeyPreview(v, label);
@@ -3049,6 +3627,7 @@ public class IOS27InputMethodService extends InputMethodService {
                                     if (swipeOverlay != null) swipeOverlay.setAltPopupActive(false);
                                     v.setPressed(false);
                                     animateSpringRelease(v);
+                                    triggerTouchGlowOnView(v, event.getX(), event.getY(), false);
                                     hideKeyPreview();
                                     if (pendingSingleAlt[0] != null) {
                                         InputConnection ic = getCurrentInputConnection();
@@ -3614,6 +4193,9 @@ public class IOS27InputMethodService extends InputMethodService {
         float fallback = dp(getLayoutCornerRadiusDp());
         try {
             android.graphics.drawable.Drawable bg = v.getBackground();
+            if (bg instanceof LiquidGlassDrawable) {
+                return ((LiquidGlassDrawable) bg).getConfig().cornerRadiusPx;
+            }
             if (bg instanceof StateListDrawable) {
                 android.graphics.drawable.Drawable cur = bg.getCurrent();
                 if (cur != null) bg = cur;

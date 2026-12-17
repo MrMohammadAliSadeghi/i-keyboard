@@ -72,6 +72,78 @@ public class KeyboardPrefs {
             .putInt("blur_amount", 78)
             .putInt("glass_tint", 50)
             .putInt("surface_brightness", 50)
+            .putBoolean("lg_enabled", true)
+            .putInt("lg_opacity", 22)
+            .putInt("lg_blur", 6)
+            .putInt("lg_refraction", 34)
+            .putInt("lg_edge", 85)
+            .putInt("lg_saturate", 165)
+            .putInt("lg_shadow", 45)
+            .putString("lg_tint_hex", "#FFFFFF")
+            .putString("lg_preset", "clear")
+            .putBoolean("lg_frosted_compare", false)
+            .putBoolean("lg_touch_glow", true)
+            .putBoolean("lg_dynamic_light", true)
+            .apply();
+    }
+
+    // === Liquid Glass Optical Engine Settings (mirrors full HTML/CSS/SVG physics) ===
+    public boolean isLiquidGlassEnabled() { return prefs.getBoolean("lg_enabled", true); }
+    public void setLiquidGlassEnabled(boolean v) { prefs.edit().putBoolean("lg_enabled", v).apply(); }
+
+    public int getLgOpacity() { return prefs.getInt("lg_opacity", 22); }
+    public void setLgOpacity(int v) { prefs.edit().putInt("lg_opacity", Math.max(0, Math.min(90, v))).putString("lg_preset", "custom").apply(); }
+
+    public int getLgBlur() { return prefs.getInt("lg_blur", 6); }
+    public void setLgBlur(int v) { prefs.edit().putInt("lg_blur", Math.max(0, Math.min(32, v))).putString("lg_preset", "custom").apply(); }
+
+    public int getLgRefraction() { return prefs.getInt("lg_refraction", 34); }
+    public void setLgRefraction(int v) { prefs.edit().putInt("lg_refraction", Math.max(0, Math.min(70, v))).putString("lg_preset", "custom").apply(); }
+
+    public int getLgEdge() { return prefs.getInt("lg_edge", 85); }
+    public void setLgEdge(int v) { prefs.edit().putInt("lg_edge", Math.max(0, Math.min(100, v))).putString("lg_preset", "custom").apply(); }
+
+    public int getLgSaturate() { return prefs.getInt("lg_saturate", 165); }
+    public void setLgSaturate(int v) { prefs.edit().putInt("lg_saturate", Math.max(100, Math.min(240, v))).putString("lg_preset", "custom").apply(); }
+
+    public int getLgShadow() { return prefs.getInt("lg_shadow", 45); }
+    public void setLgShadow(int v) { prefs.edit().putInt("lg_shadow", Math.max(0, Math.min(100, v))).putString("lg_preset", "custom").apply(); }
+
+    public String getLgTintHex() { return prefs.getString("lg_tint_hex", "#FFFFFF"); }
+    public void setLgTintHex(String hex) { prefs.edit().putString("lg_tint_hex", hex != null ? hex : "#FFFFFF").apply(); }
+
+    public String getLgPreset() { return prefs.getString("lg_preset", "clear"); }
+
+    public boolean isLgFrostedCompare() { return prefs.getBoolean("lg_frosted_compare", false); }
+    public void setLgFrostedCompare(boolean v) { prefs.edit().putBoolean("lg_frosted_compare", v).apply(); }
+
+    public boolean isLgTouchGlow() { return prefs.getBoolean("lg_touch_glow", true); }
+    public void setLgTouchGlow(boolean v) { prefs.edit().putBoolean("lg_touch_glow", v).apply(); }
+
+    public boolean isLgDynamicLight() { return prefs.getBoolean("lg_dynamic_light", true); }
+    public void setLgDynamicLight(boolean v) { prefs.edit().putBoolean("lg_dynamic_light", v).apply(); }
+
+    public void applyLgPreset(String preset) {
+        int op = 18, bl = 5, ref = 38, ed = 90, sat = 175, sh = 42;
+        if ("balanced".equals(preset)) {
+            op = 28; bl = 10; ref = 30; ed = 80; sat = 165; sh = 48;
+        } else if ("tinted".equals(preset)) {
+            op = 64; bl = 16; ref = 20; ed = 70; sat = 145; sh = 55;
+        } else if ("thick".equals(preset)) {
+            op = 36; bl = 12; ref = 54; ed = 96; sat = 185; sh = 72;
+        } else {
+            preset = "clear";
+        }
+        prefs.edit()
+            .putBoolean("lg_enabled", true)
+            .putBoolean("lg_frosted_compare", false)
+            .putString("lg_preset", preset)
+            .putInt("lg_opacity", op)
+            .putInt("lg_blur", bl)
+            .putInt("lg_refraction", ref)
+            .putInt("lg_edge", ed)
+            .putInt("lg_saturate", sat)
+            .putInt("lg_shadow", sh)
             .apply();
     }
 
@@ -270,6 +342,18 @@ public class KeyboardPrefs {
         putTyped(mapObj, "glass_tint", "i", getGlassTint());
         putTyped(mapObj, "surface_brightness", "i", getSurfaceBrightness());
         putTyped(mapObj, "glass_style", "s", getGlassStyle());
+        putTyped(mapObj, "lg_enabled", "b", isLiquidGlassEnabled());
+        putTyped(mapObj, "lg_opacity", "i", getLgOpacity());
+        putTyped(mapObj, "lg_blur", "i", getLgBlur());
+        putTyped(mapObj, "lg_refraction", "i", getLgRefraction());
+        putTyped(mapObj, "lg_edge", "i", getLgEdge());
+        putTyped(mapObj, "lg_saturate", "i", getLgSaturate());
+        putTyped(mapObj, "lg_shadow", "i", getLgShadow());
+        putTyped(mapObj, "lg_tint_hex", "s", getLgTintHex());
+        putTyped(mapObj, "lg_preset", "s", getLgPreset());
+        putTyped(mapObj, "lg_frosted_compare", "b", isLgFrostedCompare());
+        putTyped(mapObj, "lg_touch_glow", "b", isLgTouchGlow());
+        putTyped(mapObj, "lg_dynamic_light", "b", isLgDynamicLight());
         putTyped(mapObj, "layout_style", "s", getLayoutStyle());
         putTyped(mapObj, "font_mode", "s", getFontMode());
         putTyped(mapObj, "font_size", "i", getFontSize());

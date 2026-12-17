@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
     private TextView tvMiniBadge, mk1, mk2, mk3, mk4, mk5, mk6, mk7, mk8, mk123, mkSpace, mkGo;
     private TextView tvSubSecSetup, tvSetupStatusDetail, tvPreviewHeader, tvThemeStyleHeader;
     private TextView tvThemeModeTitle, tvGlassStyleTitle, tvColorPaletteTitle, tvCustomBgTitle, tvCustomBgDimTitle, tvCustomBgDimVal, tvTouchFxTitle, tvLightLayerTitle, tvGlassLabel;
-    private LinearLayout customBgDimRow;
+    private LinearLayout customBgDimRow, liquidGlassDynamicHost;
     private Button btnPickCustomBg, btnClearCustomBg;
     private SeekBar seekCustomBgDim;
     private TextView tvSubSecWritingLangs, tvGlassSurfaceHeader, tvGlassSurfaceMode, tvBlurTitle, tvTintTitle, tvTintVal, tvSurfaceToneTitle, tvBrightnessTitle, tvBrightnessVal;
@@ -195,6 +195,7 @@ public class MainActivity extends Activity {
                 findViewById(R.id.subCardVoice), findViewById(R.id.subCardBackup)
         };
         writingLangsContainer = findViewById(R.id.writingLangsContainer);
+        liquidGlassDynamicHost = findViewById(R.id.liquidGlassDynamicHost);
         tvSubSecWritingLangs = findViewById(R.id.tvSubSecWritingLangs);
         tvGlassSurfaceHeader = findViewById(R.id.tvGlassSurfaceHeader);
         tvGlassSurfaceMode = findViewById(R.id.tvGlassSurfaceMode);
@@ -635,6 +636,7 @@ public class MainActivity extends Activity {
             seekGlass.setProgress(prefs.getBlurAmount());
             seekGlassTint.setProgress(prefs.getGlassTint());
             seekSurfaceBrightness.setProgress(prefs.getSurfaceBrightness());
+            buildLiquidGlassSettingsUI(prefs.isEffectiveDark(this));
             updateSliderLabels();
             updateMiniPreview();
         });
@@ -1011,18 +1013,35 @@ public class MainActivity extends Activity {
         badgeBg.setCornerRadius(dp(11));
         tvMiniBadge.setBackground(badgeBg);
         tvMiniBadge.setTextColor(dark ? Color.WHITE : Color.parseColor("#1C1C1E"));
+        if (prefs.isLiquidGlassEnabled()) {
+            tvMiniBadge.setText(prefs.isLgFrostedCompare()
+                    ? "i keyboard • iOS 7 Frosted"
+                    : ("i keyboard • Liquid Glass (" + prefs.getLgRefraction() + "px)"));
+        } else {
+            tvMiniBadge.setText("i keyboard • Classic Glass");
+        }
 
         TextView[] mks = {mk1, mk2, mk3, mk4, mk5, mk6, mk7, mk8, mk123, mkSpace};
-        int keyFill = dark ? ("crystal".equals(gs) ? Color.parseColor("#28FFFFFF") : Color.parseColor("#3BFFFFFF"))
-                           : Color.parseColor("#D8FFFFFF");
-        int keyStroke = "neon".equals(gs) ? acc : (dark ? Color.parseColor("#38FFFFFF") : Color.parseColor("#24000000"));
-        for (TextView k : mks) {
-            GradientDrawable kd = new GradientDrawable();
-            kd.setColor(keyFill);
-            kd.setStroke(dp(0.8f), keyStroke);
-            kd.setCornerRadius(dp(8));
-            k.setBackground(kd);
-            k.setTextColor(dark ? Color.WHITE : Color.parseColor("#1C1C1E"));
+        if (prefs.isLiquidGlassEnabled()) {
+            float d = getResources().getDisplayMetrics().density;
+            for (TextView k : mks) {
+                LiquidGlassDrawable.Config cfg = LiquidGlassDrawable.Config.fromPrefs(
+                        prefs, dark, d, 9f, false, "thick".equals(prefs.getLgPreset()));
+                k.setBackground(new LiquidGlassDrawable(cfg));
+                k.setTextColor(dark ? Color.WHITE : Color.parseColor("#111827"));
+            }
+        } else {
+            int keyFill = dark ? ("crystal".equals(gs) ? Color.parseColor("#28FFFFFF") : Color.parseColor("#3BFFFFFF"))
+                               : Color.parseColor("#D8FFFFFF");
+            int keyStroke = "neon".equals(gs) ? acc : (dark ? Color.parseColor("#38FFFFFF") : Color.parseColor("#24000000"));
+            for (TextView k : mks) {
+                GradientDrawable kd = new GradientDrawable();
+                kd.setColor(keyFill);
+                kd.setStroke(dp(0.8f), keyStroke);
+                kd.setCornerRadius(dp(8));
+                k.setBackground(kd);
+                k.setTextColor(dark ? Color.WHITE : Color.parseColor("#1C1C1E"));
+            }
         }
         mkGo.setBackground(makeAccentPill(acc, 8f));
         mkGo.setTextColor(Color.WHITE);
@@ -1263,9 +1282,232 @@ public class MainActivity extends Activity {
             }
         }
 
+        buildLiquidGlassSettingsUI(dark);
         updateMiniPreview();
         updateHomeValueSummaries();
         updateMicButtonUI();
+    }
+
+    private interface MainIntConsumer { void accept(int v); }
+
+    private void addMainLgSlider(LinearLayout host, boolean dark, int textPrim, int textSec,
+                                 String title, int min, int max, int val, String unit, MainIntConsumer onChange) {
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(10);
+        top.setLayoutParams(tlp);
+
+        TextView tvT = new TextView(this);
+        tvT.setText(title);
+        tvT.setTextColor(textPrim);
+        tvT.setTextSize(13f);
+        tvT.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvT.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(tvT);
+
+        final TextView tvV = new TextView(this);
+        tvV.setText(val + unit);
+        tvV.setTextColor(textSec);
+        tvV.setTextSize(12.5f);
+        top.addView(tvV);
+        host.addView(top);
+
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(max - min);
+        sb.setProgress(Math.max(0, Math.min(max - min, val - min)));
+        sb.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        sb.setProgressTintList(null);
+        sb.setThumbTintList(null);
+        sb.setProgressDrawable(getDrawable(dark ? R.drawable.bg_ios27_seek_progress_dark : R.drawable.bg_ios27_seek_progress_light));
+        sb.setThumb(getDrawable(R.drawable.bg_ios27_seek_thumb));
+        sb.setSplitTrack(false);
+        sb.setPadding(dp(18), dp(6), dp(18), dp(6));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                int v = min + p;
+                tvV.setText(v + unit);
+                if (fromUser) {
+                    onChange.accept(v);
+                    updateMiniPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {}
+        });
+        host.addView(sb);
+    }
+
+    private void addMainLgSwitch(LinearLayout host, boolean dark, int textPrim, int divColor,
+                                 String label, boolean checked, android.widget.CompoundButton.OnCheckedChangeListener listener) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(textPrim);
+        tv.setTextSize(13.5f);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(tv);
+
+        Switch sw = new Switch(this);
+        sw.setChecked(checked);
+        syncSwitchTrack(sw, checked, dark);
+        sw.setOnCheckedChangeListener((b, c) -> {
+            syncSwitchTrack((Switch) b, c, dark);
+            listener.onCheckedChanged(b, c);
+            updateMiniPreview();
+        });
+        row.setOnClickListener(v -> sw.toggle());
+        row.addView(sw);
+        host.addView(row);
+
+        View div = new View(this);
+        div.setBackgroundColor(divColor);
+        div.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(0.6f)));
+        host.addView(div);
+    }
+
+    private void buildLiquidGlassSettingsUI(boolean dark) {
+        if (liquidGlassDynamicHost == null) return;
+        liquidGlassDynamicHost.removeAllViews();
+
+        boolean en = "en".equals(prefs.getUiLanguage());
+        int textPrim = dark ? Color.WHITE : Color.parseColor("#1C1C1E");
+        int textSec = dark ? Color.parseColor("#8E8E93") : Color.parseColor("#6C6C70");
+        int divColor = dark ? Color.parseColor("#24FFFFFF") : Color.parseColor("#18000000");
+        int accent = getAccentInt();
+
+        TextView hdr = new TextView(this);
+        hdr.setText(en ? "Liquid Glass Optical Engine (Lensing & Conic Rim)" : "موتور اپتیکال Liquid Glass (شکست نور عدسی و لبه یکپارچه)");
+        hdr.setTextColor(accent);
+        hdr.setTextSize(13.5f);
+        hdr.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = dp(6);
+        hdr.setLayoutParams(hlp);
+        liquidGlassDynamicHost.addView(hdr);
+
+        addMainLgSwitch(liquidGlassDynamicHost, dark, textPrim, divColor,
+                en ? "Enable Liquid Glass Engine" : "فعال‌سازی موتور Liquid Glass",
+                prefs.isLiquidGlassEnabled(), (b, c) -> prefs.setLiquidGlassEnabled(c));
+        addMainLgSwitch(liquidGlassDynamicHost, dark, textPrim, divColor,
+                en ? "Compare with iOS 7 Frosted" : "مقایسه با شیشه مات iOS 7",
+                prefs.isLgFrostedCompare(), (b, c) -> prefs.setLgFrostedCompare(c));
+        addMainLgSwitch(liquidGlassDynamicHost, dark, textPrim, divColor,
+                en ? "Touch Internal Glow Ripple" : "درخشش داخلی از زیر انگشت هنگام لمس",
+                prefs.isLgTouchGlow(), (b, c) -> prefs.setLgTouchGlow(c));
+        addMainLgSwitch(liquidGlassDynamicHost, dark, textPrim, divColor,
+                en ? "Dynamic Directional Specular Light" : "چرخش نور جهت‌دار لبه با حرکت دست",
+                prefs.isLgDynamicLight(), (b, c) -> prefs.setLgDynamicLight(c));
+
+        // 4 Presets Segmented Row
+        TextView tvP = new TextView(this);
+        tvP.setText(en ? "Liquid Glass Presets" : "پریست‌های آماده شیشه مایع");
+        tvP.setTextColor(textPrim);
+        tvP.setTextSize(13f);
+        tvP.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = dp(10);
+        plp.bottomMargin = dp(6);
+        tvP.setLayoutParams(plp);
+        liquidGlassDynamicHost.addView(tvP);
+
+        LinearLayout pTrack = new LinearLayout(this);
+        pTrack.setOrientation(LinearLayout.HORIZONTAL);
+        pTrack.setPadding(dp(3), dp(3), dp(3), dp(3));
+        pTrack.setBackground(makeSegmentTrack(dark));
+        pTrack.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
+        String curP = prefs.getLgPreset();
+        String[] pKeys = {"clear", "balanced", "tinted", "thick"};
+        String[] pLbls = {"Clear", "Balanced", "Tinted", "Thick"};
+        for (int i = 0; i < pKeys.length; i++) {
+            final String pk = pKeys[i];
+            Button b = new Button(this);
+            b.setAllCaps(false);
+            b.setStateListAnimator(null);
+            b.setPadding(0, 0, 0, 0);
+            b.setMinWidth(0);
+            b.setText(pLbls[i]);
+            b.setTextSize(11.5f);
+            b.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            boolean sel = pk.equals(curP) && !prefs.isLgFrostedCompare();
+            styleSegment(b, sel, dark, textPrim, textSec);
+            b.setOnClickListener(v -> {
+                prefs.applyLgPreset(pk);
+                buildLiquidGlassSettingsUI(prefs.isEffectiveDark(this));
+                updateMiniPreview();
+            });
+            pTrack.addView(b);
+        }
+        liquidGlassDynamicHost.addView(pTrack);
+
+        // 6 Optical Sliders
+        addMainLgSlider(liquidGlassDynamicHost, dark, textPrim, textSec,
+                en ? "Opacity / Tint (Clear → Tinted)" : "شفافیت / غلظت (Clear → Tinted)",
+                0, 90, prefs.getLgOpacity(), "%", v -> prefs.setLgOpacity(v));
+        addMainLgSlider(liquidGlassDynamicHost, dark, textPrim, textSec,
+                en ? "Backdrop Blur" : "تاری پس‌زمینه (Blur)",
+                0, 32, prefs.getLgBlur(), "px", v -> prefs.setLgBlur(v));
+        addMainLgSlider(liquidGlassDynamicHost, dark, textPrim, textSec,
+                en ? "Lens Refraction (C² Lensing)" : "شکست نور عدسی (Lensing)",
+                0, 70, prefs.getLgRefraction(), "px", v -> prefs.setLgRefraction(v));
+        addMainLgSlider(liquidGlassDynamicHost, dark, textPrim, textSec,
+                en ? "Continuous Specular Rim Glow" : "درخشش لبه یکپارچه (Rim)",
+                0, 100, prefs.getLgEdge(), "%", v -> prefs.setLgEdge(v));
+        addMainLgSlider(liquidGlassDynamicHost, dark, textPrim, textSec,
+                en ? "Color Saturation" : "اشباع رنگ پشت شیشه (Saturate)",
+                100, 240, prefs.getLgSaturate(), "%", v -> prefs.setLgSaturate(v));
+        addMainLgSlider(liquidGlassDynamicHost, dark, textPrim, textSec,
+                en ? "Shadow Depth" : "عمق سایه (Shadow)",
+                0, 100, prefs.getLgShadow(), "%", v -> prefs.setLgShadow(v));
+
+        // Tint Swatches
+        TextView tvSw = new TextView(this);
+        tvSw.setText(en ? "Glass Tint Color" : "رنگ ته‌مایه شیشه");
+        tvSw.setTextColor(textPrim);
+        tvSw.setTextSize(13f);
+        tvSw.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(10);
+        slp.bottomMargin = dp(8);
+        tvSw.setLayoutParams(slp);
+        liquidGlassDynamicHost.addView(tvSw);
+
+        LinearLayout swRow = new LinearLayout(this);
+        swRow.setOrientation(LinearLayout.HORIZONTAL);
+        swRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        String[] swHexes = {"#FFFFFF", "#E0F2FE", "#FEF3C7", "#F3E8FF", "#0F172A", "#DCFCE7"};
+        String curTint = prefs.getLgTintHex();
+        for (final String hex : swHexes) {
+            boolean sel = hex.equalsIgnoreCase(curTint);
+            View dot = new View(this);
+            GradientDrawable gd = new GradientDrawable();
+            gd.setShape(GradientDrawable.OVAL);
+            gd.setColor(Color.parseColor(hex));
+            gd.setStroke(dp(sel ? 2.6f : 1.0f), sel ? accent : (dark ? Color.parseColor("#88FFFFFF") : Color.parseColor("#44000000")));
+            dot.setBackground(gd);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(30), dp(30));
+            dlp.setMarginEnd(dp(10));
+            dot.setLayoutParams(dlp);
+            dot.setOnClickListener(v -> {
+                prefs.setLgTintHex(hex);
+                buildLiquidGlassSettingsUI(prefs.isEffectiveDark(this));
+                updateMiniPreview();
+            });
+            swRow.addView(dot);
+        }
+        liquidGlassDynamicHost.addView(swRow);
     }
 
     private void syncSwitchTrack(Switch sw, boolean checked, boolean dark) {
